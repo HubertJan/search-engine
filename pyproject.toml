@@ -1,0 +1,18 @@
+[project]
+name = "search-engine"
+version = "0.1.0"
+description = "An toy search engine"
+readme = "README.md"
+authors = [
+    { name = "Julian Berg", email = "julian.berg@student.hpi.de" },
+    { name = "Hubert Tomaszczak", email = "mail@hubertjan.de" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+search-engine = "search_engine:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
