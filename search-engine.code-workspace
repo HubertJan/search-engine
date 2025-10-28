@@ -1,0 +1,27 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"python.analysis.typeCheckingMode": "standard",
+		"cSpell.words": [
+			"pyright"
+		],
+		"python.analysis.generateWithTypeAnnotation": true,
+		"python.languageServer": "Pylance",
+		"ruff.interpreter": [
+			"${workspaceFolder}/.venv/bin/python"
+		],
+		"ruff.format.preview": true,
+		"[python]": {
+			"editor.formatOnSave": true,
+			"editor.codeActionsOnSave": {
+				"source.fixAll": "explicit",
+				"source.organizeImports": "explicit"
+			},
+			"editor.defaultFormatter": "charliermarsh.ruff"
+		},
+	}
+}
