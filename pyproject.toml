@@ -23,5 +23,6 @@ build-backend = "hatchling.build"
 dev = [
     "pip>=25.3",
     "pyright>=1.1.407",
+    "pytest>=8.4.2",
     "ruff>=0.14.2",
 ]
