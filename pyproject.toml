@@ -7,8 +7,10 @@ authors = [
     { name = "Julian Berg", email = "julian.berg@student.hpi.de" },
     { name = "Hubert Tomaszczak", email = "mail@hubertjan.de" }
 ]
-requires-python = ">=3.14"
-dependencies = []
+requires-python = "<3.14,>=3.13"
+dependencies = [
+    "spacy>=3.8.7",
+]
 
 [project.scripts]
 search-engine = "search_engine:main"
@@ -19,6 +21,7 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "pip>=25.3",
     "pyright>=1.1.407",
     "ruff>=0.14.2",
 ]
