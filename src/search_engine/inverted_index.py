@@ -1,13 +1,14 @@
 import heapq
 import multiprocessing
 from enum import StrEnum
+from collections import defaultdict
 
 import spacy
 from tqdm import tqdm
 
 FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs.tsv"
-NUM_ARTICLES = 10000
-BATCH_SIZE = 100
+NUM_ARTICLES = 100
+BATCH_SIZE = 1
 NUM_PROCESSES = multiprocessing.cpu_count()
 
 
@@ -97,7 +98,7 @@ class InvertedIndex:
             self._add_token(
                 token=token,
                 document_idx=doc_idx,
-                token_postion=token_position,
+                token_position=token_position,
                 document_field=field,
             )
         self._compute_frequencies()
@@ -107,23 +108,23 @@ class InvertedIndex:
         self,
         token: str,
         document_idx: int,
-        token_postion: int,
+        token_position: int,
         document_field: DocumentField,
     ) -> None:
         token_idx = self.token_idxs.get(token)
         if token_idx is None:
             token_idx = len(self.token_idxs)
             self.token_idxs[token] = token_idx
-            self.title_postings.append(dict())
-            self.body_postings.append(dict())
+            self.title_postings.append(defaultdict(list))
+            self.body_postings.append(defaultdict(list))
             self.documents.append(list())
             self.docu.append(set())
 
         self.docu[token_idx].add(document_idx)
         if document_field == DocumentField.TITLE:
-            self.title_postings[token_idx][document_idx] = token_postion
+            self.title_postings[token_idx][document_idx].append(token_position)
         else:
-            self.body_postings[token_idx][document_idx] = token_postion
+            self.body_postings[token_idx][document_idx].append(token_position)
 
     def _compute_frequencies(self):
         for i, d in enumerate(self.docu):
