@@ -208,3 +208,4 @@ __marimo__/
 
 msmarco-docs.tsv
 msmarco-docs.tsv.gz
+msmarco-docs-tokenized.jsonl
