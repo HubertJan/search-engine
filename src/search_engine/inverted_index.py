@@ -75,26 +75,27 @@ class DocumentField(StrEnum):
 class InvertedIndex:
     def __init__(self, file_path: str = None, document_limit: int | None = None):
         self.token_idxs: dict[str, int] = {}
-        self.postings_doc_idxs: list[list[int]] = []
-        self.postings_positions: list[list[int]] = []
-        self.postings_fields: list[list[DocumentField]] = []
-        self.documents: list[list[int]] = []
+        self.title_postings: list[dict[int, list[int]]] = []
+        self.body_postings: list[dict[int, list[int]]] = []
+        self.documents: list[set[int]] = []
         self.document_frequencies: list[int] = []
+        self.docu: list[set[int]] = []
+        self.urls: list[str] = []
 
         if file_path:
-            self.build_from_file(file_path)
+            self.build_from_file(file_path, document_limit)
 
 
     def build_from_file(self, file_path: str, document_limit: int | None):
-        for doc_idx, field, token_position, token in iter_tokenized_docs(file_path):
+        for doc_idx, field, token_position, token in iter_tokenized_docs(file_path, document_limit):
             self._add_token(
                 token=token,
                 document_idx=doc_idx,
                 token_postion=token_position,
                 document_field=field
             )
-
-        self.compute_frequencies()
+        self._compute_frequencies()
+        self._compute_urls(file_path, document_limit)
 
 
     def _add_token(
@@ -108,23 +109,31 @@ class InvertedIndex:
         if token_idx is None:
             token_idx = len(self.token_idxs)
             self.token_idxs[token] = token_idx
-            self.postings_doc_idxs.append([])
-            self.postings_positions.append([])
-            self.postings_fields.append([])
-            self.documents.append([])
-            # self.document_frequencies.append(0)
+            self.title_postings.append(dict())
+            self.body_postings.append(dict())
+            self.documents.append(list())
+            self.docu.append(set())
 
-        self.postings_doc_idxs[token_idx].append(document_idx)
-        self.postings_positions[token_idx].append(token_postion)
-        self.postings_fields[token_idx].append(document_field)
+        self.docu[token_idx].add(document_idx)
+        if document_field == DocumentField.TITLE:
+            self.title_postings[token_idx][document_idx] = token_postion
+        else:
+            self.body_postings[token_idx][document_idx] = token_postion
 
-        # if document_idx not in self.documents[token_idx]:
-        #     self.document_frequencies[token_idx] += 1
-        #     self.documents[token_idx].append(document_idx)
 
-    def compute_frequencies(self):
-        for token_idx in self.token_idxs.values():
-            self.documents[token_idx] = list(set(self.postings_doc_idxs[token_idx]))
+    def _compute_frequencies(self):
+        for i, d in enumerate(self.docu):
+            self.documents[i] = list(d)
+
+    def _compute_urls(self, file_path: str, document_limit: int | None):
+        with open(file_path, "r", encoding="utf-8") as file:
+            for doc_idx, line in enumerate(file):
+                if document_limit is not None and doc_idx >= document_limit:
+                    break
+                row = line.rstrip("\n").split("\t", 3)
+                if len(row) != 4:
+                    continue
+                self.urls.append(row[1])
 
 
     def search(self, keywords: list[str]) -> list[int]:
@@ -164,11 +173,11 @@ def iter_docs(file_path: str, max_docs: int | None = None):
             yield row[2], (doc_idx, DocumentField.TITLE)
             yield row[3], (doc_idx, DocumentField.BODY)
 
-def iter_tokenized_docs(file_path: str):
-    total_texts = (NUM_ARTICLES * 2) if NUM_ARTICLES is not None else None
+def iter_tokenized_docs(file_path: str, document_limit: int | None):
+    total_texts = (document_limit * 2) if document_limit is not None else None
     with tqdm(total=total_texts, desc="Tokenizing texts", unit="str") as pbar:
         for doc, (doc_idx, field) in nlp.pipe(
-            iter_docs(file_path, max_docs=NUM_ARTICLES),
+            iter_docs(file_path, max_docs=document_limit),
             as_tuples=True,
             batch_size=BATCH_SIZE,
             n_process=NUM_PROCESSES,
@@ -182,9 +191,11 @@ def iter_tokenized_docs(file_path: str):
 def main():
     inverted_index = InvertedIndex(
         file_path="/sc/home/julian.berg/search-engine/msmarco-docs.tsv",
-        document_limit=100
+        document_limit=NUM_ARTICLES
     )
-    print(inverted_index.search(["area"]))
+
+    for i in inverted_index.search(["area"]):
+        print(inverted_index.urls[i])
 
 if __name__ == "__main__":
     main()
