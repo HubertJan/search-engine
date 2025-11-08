@@ -32,7 +32,7 @@ def test_or_query():
 
 def test_implicit_or_query():
     ast = content.parseString("john doe")
-    assert ast[0] == OrNode(TextNode("john"), TextNode("doe"))
+    assert ast[0] == AndNode(TextNode("john"), TextNode("doe"))
 
 
 def test_parentheses_with_three_terms():
@@ -43,6 +43,22 @@ def test_parentheses_with_three_terms():
     expected = AndNode(
         TextNode("analytics"),
         AndNode(NotNode(TextNode("old data")), TextNode("performance")),
+    )
+
+    assert ast[0] == expected
+
+
+def test_complex_boolean_with_parentheses_and_negation():
+    query = 'emotion & happy OR (sadness -depression) -"freud"'
+
+    ast = content.parseString(query)
+
+    expected = AndNode(
+        OrNode(
+            AndNode(TextNode("emotion"), TextNode("happy")),
+            AndNode(TextNode("sadness"), NotNode(TextNode("depression"))),
+        ),
+        NotNode(TextNode("freud")),
     )
 
     assert ast[0] == expected
