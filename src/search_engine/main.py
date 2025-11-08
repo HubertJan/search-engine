@@ -1,12 +1,15 @@
 import heapq
-from collections import defaultdict
+
+import multiprocessing
 from enum import StrEnum
 
 import spacy
 from tqdm import tqdm
 
 FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs.tsv"
-NUM_ARTICLES = 100
+NUM_ARTICLES = 10000
+BATCH_SIZE = 50
+NUM_PROCESSES = multiprocessing.cpu_count()
 
 
 class CountTracker:
@@ -69,26 +72,46 @@ class DocumentField(StrEnum):
 
 
 class InvertedIndex:
-    postings: dict[str, list[tuple[int, int, DocumentField]]] = defaultdict(list)
-    documents: dict[str, list[int]] = defaultdict(list)
-    term_frequencies: dict[str, dict[int, int]] = defaultdict(
-        lambda: defaultdict(lambda: 0)
-    )
-    document_frequencies: dict[str, int] = defaultdict(lambda: 0)
+    def __init__(self):
+        self.token_idxs: dict[str, int] = {}
+        self.postings_doc_idxs: list[list[int]] = []
+        self.postings_positions: list[list[int]] = []
+        self.postings_fields: list[list[DocumentField]] = []
+        self.documents: list[list[int]] = []
+        self.document_frequencies: list[int] = []
 
     def add_token(
         self,
         token: str,
         document_idx: int,
-        token_idx: int,
+        token_postion: int,
         document_field: DocumentField,
         is_new_document: bool,
     ) -> None:
-        self.postings[token].append((document_idx, token_idx, document_field))
-        self.term_frequencies[token][document_idx] += 1
+        token_idxs = self.token_idxs
+        postings_doc_idxs = self.postings_doc_idxs
+        postings_positions = self.postings_positions
+        postings_fields = self.postings_fields
+        documents = self.documents
+        document_frequencies = self.document_frequencies
+
+        token_idx = self.token_idxs.get(token)
+        if token_idx is None:
+            token_idx = len(self.token_idxs)
+            token_idxs[token] = token_idx
+            postings_doc_idxs.append([])
+            postings_positions.append([])
+            postings_fields.append([])
+            documents.append([])
+            document_frequencies.append(0)
+
+        postings_doc_idxs[token_idx].append(document_idx)
+        postings_positions[token_idx].append(token_postion)
+        postings_fields[token_idx].append(document_field)
+
         if is_new_document:
-            self.document_frequencies[token] += 1
-            self.documents[token].append(document_idx)
+            document_frequencies[token_idx] += 1
+            documents[token_idx].append(document_idx)
 
     def search(self, keywords: list[str]) -> list[int]:
         count_tracker = CountTracker()
@@ -114,55 +137,68 @@ class InvertedIndex:
 nlp = spacy.load("en_core_web_sm", disable=["parser", "ner"])
 
 
-def tokenize_and_normalize(text: str) -> list[str]:
-    doc = nlp(text)
-    tokens = [
-        token.lemma_.lower()
-        for token in doc
-        if not token.is_stop and not token.is_punct and not token.is_space
-    ]
-    return tokens
+def tokenize_and_normalize_docs(texts: list[str]):
+    tokenized_texts = []
+    for doc in tqdm(
+        nlp.pipe(texts, batch_size=BATCH_SIZE, n_process=NUM_PROCESSES),
+        desc="Tokenize documents",
+        total=NUM_ARTICLES,
+    ):
+        tokens = [
+            token.lemma_.lower()
+            for token in doc
+            if not token.is_stop and token.is_alpha
+        ]
+        tokenized_texts.append(tokens)
+    return tokenized_texts
 
 
 def main() -> None:
-    documents = list()
+    documents = []
     inverted_index = InvertedIndex()
+    seen_tokens = set()
 
     with open(FILENAME, "r", encoding="utf-8") as file:
-        for document_idx, line in tqdm(enumerate(file), total=NUM_ARTICLES):
-            if not line:
+        for document_idx, line in enumerate(
+            tqdm(file, desc="Reading documents", total=NUM_ARTICLES)
+        ):
+            if not line.strip():
                 continue
-            row = line.split("\t", 3)
+            row = line.strip().split("\t", 3)
+            if len(row) != 4:
+                continue
             documents.append(row)
-
-            if document_idx > NUM_ARTICLES:
+            if document_idx + 1 >= NUM_ARTICLES:
                 break
 
-            tokenized_title = tokenize_and_normalize(row[2])
-            seen_tokens = set()
-            for token_idx, token in enumerate(tokenized_title):
-                inverted_index.add_token(
-                    token=token,
-                    document_idx=document_idx,
-                    token_idx=token_idx,
-                    document_field=DocumentField.TITLE,
-                    is_new_document=token not in seen_tokens,
-                )
-                seen_tokens.add(token)
-            tokenized_body = tokenize_and_normalize(row[3])
-            if document_idx == 0:
-                print(tokenized_body)
-            for token_idx, token in enumerate(tokenized_body):
-                inverted_index.add_token(
-                    token=token,
-                    document_idx=document_idx,
-                    token_idx=token_idx,
-                    document_field=DocumentField.BODY,
-                    is_new_document=token not in seen_tokens,
-                )
-                seen_tokens.add(token)
+    bodies = [row[3] for row in documents]
+    titles = [row[2] for row in documents]
 
-    print(inverted_index.search(["star"]))
+    body_tokens = tokenize_and_normalize_docs(bodies)
+    title_tokens = tokenize_and_normalize_docs(titles)
 
+    for bt in body_tokens:
+        for token_postion, token in enumerate(bt):
+            inverted_index.add_token(
+                token=token,
+                document_idx=0,  # document_idx,
+                token_postion=token_postion,
+                document_field=DocumentField.TITLE,
+                is_new_document=token not in seen_tokens,
+            )
+            seen_tokens.add(token)
+
+    for tt in title_tokens:
+        for token_postion, token in enumerate(tt):
+            inverted_index.add_token(
+                token=token,
+                document_idx=0,  # document_idx,
+                token_postion=token_postion,
+                document_field=DocumentField.BODY,
+                is_new_document=token not in seen_tokens,
+            )
+            seen_tokens.add(token)
+
+    # print(inverted_index.search(["star"]))
 
 main()
