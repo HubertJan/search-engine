@@ -1,11 +1,9 @@
 import heapq
-
 import multiprocessing
 from enum import StrEnum
 
 import spacy
 from tqdm import tqdm
-
 
 FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs.tsv"
 NUM_ARTICLES = 10000
@@ -71,6 +69,13 @@ class DocumentField(StrEnum):
     TITLE = "title"
     BODY = "body"
 
+    def to_int(self) -> int:
+        match self:
+            case DocumentField.TITLE:
+                return 0
+            case DocumentField.BODY:
+                return 1
+
 
 class InvertedIndex:
     def __init__(self, file_path: str = None, document_limit: int | None = None):
@@ -85,25 +90,25 @@ class InvertedIndex:
         if file_path:
             self.build_from_file(file_path, document_limit)
 
-
     def build_from_file(self, file_path: str, document_limit: int | None):
-        for doc_idx, field, token_position, token in iter_tokenized_docs(file_path, document_limit):
+        for doc_idx, field, token_position, token in iter_tokenized_docs(
+            file_path, document_limit
+        ):
             self._add_token(
                 token=token,
                 document_idx=doc_idx,
                 token_postion=token_position,
-                document_field=field
+                document_field=field,
             )
         self._compute_frequencies()
         self._compute_urls(file_path, document_limit)
-
 
     def _add_token(
         self,
         token: str,
         document_idx: int,
         token_postion: int,
-        document_field: DocumentField
+        document_field: DocumentField,
     ) -> None:
         token_idx = self.token_idxs.get(token)
         if token_idx is None:
@@ -120,7 +125,6 @@ class InvertedIndex:
         else:
             self.body_postings[token_idx][document_idx] = token_postion
 
-
     def _compute_frequencies(self):
         for i, d in enumerate(self.docu):
             self.documents[i] = list(d)
@@ -134,7 +138,6 @@ class InvertedIndex:
                 if len(row) != 4:
                     continue
                 self.urls.append(row[1])
-
 
     def search(self, keywords: list[str]) -> list[int]:
         count_tracker = CountTracker()
@@ -160,7 +163,8 @@ class InvertedIndex:
         return searched_idxs
 
 
-nlp = spacy.load("en_core_web_sm", disable=["parser", "ner"])
+nlp = spacy.load(name="en_core_web_sm", disable=["parser", "ner"])
+
 
 def iter_docs(file_path: str, max_docs: int | None = None):
     with open(file_path, "r", encoding="utf-8") as file:
@@ -173,7 +177,8 @@ def iter_docs(file_path: str, max_docs: int | None = None):
             yield row[2], (doc_idx, DocumentField.TITLE)
             yield row[3], (doc_idx, DocumentField.BODY)
 
-def iter_tokenized_docs(file_path: str, document_limit: int | None):
+
+def iter_tokenized_docs(file_path: str, document_limit: int | None = None):
     total_texts = (document_limit * 2) if document_limit is not None else None
     with tqdm(total=total_texts, desc="Tokenizing texts", unit="str") as pbar:
         for doc, (doc_idx, field) in nlp.pipe(
@@ -188,14 +193,16 @@ def iter_tokenized_docs(file_path: str, document_limit: int | None):
 
             pbar.update(1)
 
+
 def main():
     inverted_index = InvertedIndex(
         file_path="/sc/home/julian.berg/search-engine/msmarco-docs.tsv",
-        document_limit=NUM_ARTICLES
+        document_limit=NUM_ARTICLES,
     )
 
     for i in inverted_index.search(["area"]):
         print(inverted_index.urls[i])
+
 
 if __name__ == "__main__":
     main()

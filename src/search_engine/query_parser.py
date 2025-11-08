@@ -138,10 +138,6 @@ implicit_and_expr = (explicit_expr + ZeroOrMore(explicit_expr)).setParseAction(
     make_implicit_and
 )
 
-implicit_or_expr = (implicit_and_expr + ZeroOrMore(implicit_and_expr)).setParseAction(
-    make_implicit_or
-)
-
-parenthesized_expression <<= implicit_or_expr
-expression <<= implicit_or_expr
+parenthesized_expression <<= implicit_and_expr
+expression <<= implicit_and_expr
 content = expression
