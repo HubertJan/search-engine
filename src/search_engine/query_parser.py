@@ -4,12 +4,13 @@ from typing import Any, Self
 from pyparsing import (
     Forward,
     Group,
-    Literal,
     QuotedString,
     Suppress,
     Word,
     ZeroOrMore,
     abstractmethod,
+    infixNotation,
+    opAssoc,
 )
 
 unicode_printables = "".join(chr(c) for c in range(65536) if not chr(c).isspace())
@@ -69,14 +70,12 @@ class OrNode(BinaryNode):
 
 
 class NotNode(Node):
-    """Node representing logical NOT operation."""
-
-    def __init__(self, operand: Node):
-        self.operand = operand
+    def __init__(self, node: Node):
+        self.node = node
 
     @classmethod
-    def from_tokens(cls, tokens: list[Any]) -> "NotNode":
-        return cls(tokens[0])
+    def from_tokens(cls, tokens: list[Any]) -> Self:
+        return cls(tokens[1])
 
 
 expression = Forward()
@@ -92,47 +91,19 @@ word = TextNode.group(Word(word_chars))
 exact = TextNode.group(QuotedString('"', unquoteResults=True, escChar="\\"))
 
 bracket_expr = Suppress("(") + parenthesized_expression + Suppress(")")
-not_expr = NotNode.group(Suppress("-") + (exact | word | bracket_expr))
 
-atom = not_expr | exact | word | bracket_expr
-
-high_and_term = atom + ZeroOrMore(Literal("&") + atom)
+base_atom = exact | word | bracket_expr
 
 
-def make_and_chain(tokens):
-    if len(tokens) == 1:
-        return tokens[0]
+def make_binary_chain(tokens, node_class):
     result = tokens[0]
-    i = 1
-    while i < len(tokens):
-        if tokens[i] == "&":
-            result = AndNode(result, tokens[i + 1])
-            i += 2
-        else:
-            i += 1
+    for i in range(1, len(tokens), 2):
+        result = node_class(result, tokens[i + 1])
     return result
 
 
-high_and_expr = high_and_term.copy().setParseAction(make_and_chain)
-
-med_and_term = high_and_expr + ZeroOrMore(Literal("AND") + high_and_expr)
-
-
-def make_and_chain_keyword(tokens):
-    if len(tokens) == 1:
-        return tokens[0]
-    result = tokens[0]
-    i = 1
-    while i < len(tokens):
-        if tokens[i] == "AND":
-            result = AndNode(result, tokens[i + 1])
-            i += 2
-        else:
-            i += 1
-    return result
-
-
-med_and_expr = med_and_term.copy().setParseAction(make_and_chain_keyword)
+def make_not_node(tokens):
+    return NotNode(tokens[1])
 
 
 def make_implicit_and(tokens):
@@ -144,37 +115,6 @@ def make_implicit_and(tokens):
     return result
 
 
-implicit_and_in_parens = (med_and_expr + ZeroOrMore(med_and_expr)).setParseAction(
-    make_implicit_and
-)
-
-or_term_in_parens = implicit_and_in_parens + ZeroOrMore(
-    Literal("OR") + implicit_and_in_parens
-)
-
-
-def make_or_chain(tokens):
-    if len(tokens) == 1:
-        return tokens[0]
-    result = tokens[0]
-    i = 1
-    while i < len(tokens):
-        if tokens[i] == "OR":
-            result = OrNode(result, tokens[i + 1])
-            i += 2
-        else:
-            i += 1
-    return result
-
-
-or_expr_in_parens = or_term_in_parens.copy().setParseAction(make_or_chain)
-
-parenthesized_expression <<= or_expr_in_parens
-
-or_term = med_and_expr + ZeroOrMore(Literal("OR") + med_and_expr)
-or_expr = or_term.copy().setParseAction(make_or_chain)
-
-
 def make_implicit_or(tokens):
     if len(tokens) == 1:
         return tokens[0]
@@ -184,8 +124,24 @@ def make_implicit_or(tokens):
     return result
 
 
-implicit_or_expr = (or_expr + ZeroOrMore(or_expr)).setParseAction(make_implicit_or)
+explicit_expr = infixNotation(
+    base_atom,
+    [
+        ("-", 1, opAssoc.RIGHT, lambda t: make_not_node(t[0])),
+        ("&", 2, opAssoc.LEFT, lambda t: make_binary_chain(t[0], AndNode)),
+        ("AND", 2, opAssoc.LEFT, lambda t: make_binary_chain(t[0], AndNode)),
+        ("OR", 2, opAssoc.LEFT, lambda t: make_binary_chain(t[0], OrNode)),
+    ],
+)
 
+implicit_and_expr = (explicit_expr + ZeroOrMore(explicit_expr)).setParseAction(
+    make_implicit_and
+)
+
+implicit_or_expr = (implicit_and_expr + ZeroOrMore(implicit_and_expr)).setParseAction(
+    make_implicit_or
+)
+
+parenthesized_expression <<= implicit_or_expr
 expression <<= implicit_or_expr
-
 content = expression
