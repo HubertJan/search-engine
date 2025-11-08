@@ -8,9 +8,9 @@ from tqdm import tqdm
 
 
 FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs.tsv"
-NUM_ARTICLES = 100
-BATCH_SIZE = 1
-NUM_PROCESSES = 32 # multiprocessing.cpu_count()
+NUM_ARTICLES = 10000
+BATCH_SIZE = 100
+NUM_PROCESSES = multiprocessing.cpu_count()
 
 
 class CountTracker:
@@ -73,7 +73,7 @@ class DocumentField(StrEnum):
 
 
 class InvertedIndex:
-    def __init__(self):
+    def __init__(self, file_path: str = None, document_limit: int | None = None):
         self.token_idxs: dict[str, int] = {}
         self.postings_doc_idxs: list[list[int]] = []
         self.postings_positions: list[list[int]] = []
@@ -81,7 +81,23 @@ class InvertedIndex:
         self.documents: list[list[int]] = []
         self.document_frequencies: list[int] = []
 
-    def add_token(
+        if file_path:
+            self.build_from_file(file_path)
+
+
+    def build_from_file(self, file_path: str, document_limit: int | None):
+        for doc_idx, field, token_position, token in iter_tokenized_docs(file_path):
+            self._add_token(
+                token=token,
+                document_idx=doc_idx,
+                token_postion=token_position,
+                document_field=field
+            )
+
+        self.compute_frequencies()
+
+
+    def _add_token(
         self,
         token: str,
         document_idx: int,
@@ -137,8 +153,8 @@ class InvertedIndex:
 
 nlp = spacy.load("en_core_web_sm", disable=["parser", "ner"])
 
-def iter_docs(filename: str, max_docs: int | None = None):
-    with open(filename, "r", encoding="utf-8") as file:
+def iter_docs(file_path: str, max_docs: int | None = None):
+    with open(file_path, "r", encoding="utf-8") as file:
         for doc_idx, line in enumerate(file):
             if max_docs is not None and doc_idx >= max_docs:
                 break
@@ -148,11 +164,11 @@ def iter_docs(filename: str, max_docs: int | None = None):
             yield row[2], (doc_idx, DocumentField.TITLE)
             yield row[3], (doc_idx, DocumentField.BODY)
 
-def iter_tokenized_docs():
+def iter_tokenized_docs(file_path: str):
     total_texts = (NUM_ARTICLES * 2) if NUM_ARTICLES is not None else None
     with tqdm(total=total_texts, desc="Tokenizing texts", unit="str") as pbar:
         for doc, (doc_idx, field) in nlp.pipe(
-            iter_docs(FILENAME, max_docs=NUM_ARTICLES),
+            iter_docs(file_path, max_docs=NUM_ARTICLES),
             as_tuples=True,
             batch_size=BATCH_SIZE,
             n_process=NUM_PROCESSES,
@@ -164,18 +180,10 @@ def iter_tokenized_docs():
             pbar.update(1)
 
 def main():
-    inverted_index = InvertedIndex()
-
-    for doc_idx, field, token_position, token in iter_tokenized_docs():
-        inverted_index.add_token(
-            token=token,
-            document_idx=doc_idx,
-            token_postion=token_position,
-            document_field=field
-        )
-
-    inverted_index.compute_frequencies()
-
+    inverted_index = InvertedIndex(
+        file_path="/sc/home/julian.berg/search-engine/msmarco-docs.tsv",
+        document_limit=100
+    )
     print(inverted_index.search(["area"]))
 
 if __name__ == "__main__":
