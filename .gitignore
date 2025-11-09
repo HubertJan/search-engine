@@ -209,3 +209,7 @@ __marimo__/
 msmarco-docs.tsv
 msmarco-docs.tsv.gz
 msmarco-docs-tokenized.jsonl
+
+
+# MacOS file system files
+**.DS_Store
