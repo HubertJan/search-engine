@@ -1,7 +1,7 @@
 import heapq
 import multiprocessing
-from enum import StrEnum
 from collections import defaultdict
+from enum import StrEnum
 
 import spacy
 from tqdm import tqdm

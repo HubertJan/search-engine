@@ -7,6 +7,8 @@
 	"settings": {
 		"python.analysis.typeCheckingMode": "standard",
 		"cSpell.words": [
+			"idxs",
+			"msmarco",
 			"printables",
 			"pyright"
 		],

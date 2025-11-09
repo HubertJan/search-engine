@@ -40,4 +40,4 @@ def test_phrase_search():
     query = TextNode(text="hot glowing")
     inverted_index = InvertedIndex("tiny.txt")
     result = search.search(inverted_index, query)
-    assert result == {0: ([1], []), 1: ([2], [])}
+    assert result == {0: ([1, 2], [])}

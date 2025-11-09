@@ -117,7 +117,9 @@ def search(
                                 token_idxs, token_doc_positions
                             ):
                                 assert position != -1
-                                postings[token_idx][doc_idx].append(position)
+                                postings[doc_idx][DocumentField.TITLE.to_int()].append(
+                                    position
+                                )
                         min_position_token_idx = token_doc_positions.index(
                             min(token_doc_positions)
                         )

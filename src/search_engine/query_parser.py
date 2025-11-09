@@ -141,3 +141,11 @@ implicit_and_expr = (explicit_expr + ZeroOrMore(explicit_expr)).setParseAction(
 parenthesized_expression <<= implicit_and_expr
 expression <<= implicit_and_expr
 content = expression
+
+
+def parse_query(query: str) -> Node:
+    ast = content.parseString(query)
+    assert len(ast) == 1
+    node = ast[0]
+    assert isinstance(node, Node)
+    return node
