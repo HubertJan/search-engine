@@ -76,7 +76,7 @@ class DocumentField(StrEnum):
 
 
 class InvertedIndex:
-    def __init__(self, file_path: str = None, document_limit: int | None = None):
+    def __init__(self, file_path: str | None = None, document_limit: int | None = None):
         self.token_idxs: dict[str, int] = {}
         self.title_postings: list[dict[int, list[int]]] = []
         self.body_postings: list[dict[int, list[int]]] = []
