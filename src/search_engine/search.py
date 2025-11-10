@@ -40,7 +40,7 @@ class DocumentSet:
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
         # TODO: Avoid splitting via split()
-        tokens = [token.lemma_.lower() for token in nlp(text=text)]
+        tokens = [nlp(text=text_token)[0].lemma_.lower() for text_token in text.split()]
         if len(tokens) == 1:
             token = tokens[0]
             token_idx = inverted_index.token_idxs.get(token, -1)
@@ -68,33 +68,36 @@ class DocumentSet:
             ])
             postings = defaultdict(lambda: ([], []))
             for doc_idx in doc_idxs:
-                token_idx_positions = [0 for token_idx in token_idxs]
-                while True:
-                    token_doc_positions = [
-                        inverted_index.title_postings[token_idx][doc_idx][position]
-                        if position
-                        < len(inverted_index.title_postings[token_idx][doc_idx])
-                        else -1
-                        for (token_idx, position) in zip(
-                            token_idxs, token_idx_positions
-                        )
-                    ]
-                    if -1 in token_doc_positions:
-                        break
-
-                    if all(
-                        token_doc_positions[i] + 1 == token_doc_positions[i + 1]
-                        for i in range(len(token_doc_positions) - 1)
-                    ):
-                        for token_idx, position in zip(token_idxs, token_doc_positions):
-                            assert position != -1
-                            postings[doc_idx][DocumentField.TITLE.to_int()].append(
-                                position
+                for field, doc_postings in [
+                    (DocumentField.BODY, inverted_index.body_postings),
+                    (DocumentField.TITLE, inverted_index.title_postings),
+                ]:
+                    token_idx_positions = len(token_idxs) * [0]
+                    while True:
+                        token_doc_positions = [
+                            doc_postings[token_idx][doc_idx][position]
+                            if position < len(doc_postings[token_idx][doc_idx])
+                            else -1
+                            for (token_idx, position) in zip(
+                                token_idxs, token_idx_positions
                             )
-                    min_position_token_idx = token_doc_positions.index(
-                        min(token_doc_positions)
-                    )
-                    token_idx_positions[min_position_token_idx] += 1
+                        ]
+                        if -1 in token_doc_positions:
+                            break
+
+                        if all(
+                            token_doc_positions[i] + 1 == token_doc_positions[i + 1]
+                            for i in range(len(token_doc_positions) - 1)
+                        ):
+                            for token_idx, position in zip(
+                                token_idxs, token_doc_positions
+                            ):
+                                assert position != -1
+                                postings[doc_idx][field.to_int()].append(position)
+                        min_position_token_idx = token_doc_positions.index(
+                            min(token_doc_positions)
+                        )
+                        token_idx_positions[min_position_token_idx] += 1
             return cls(documents=postings)
 
     def intersect(self, other: Self) -> Self:

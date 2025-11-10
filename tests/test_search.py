@@ -43,7 +43,7 @@ def test_or_search(inverted_index):
 def test_phrase_search(inverted_index):
     query = TextNode(text="hot glowing")
     result = search.search(inverted_index, query)
-    assert result.materialize() == {0: ([2, 3], [])}
+    assert result.materialize() == {0: ([2, 3], [6, 7])}
 
 
 def test_not_search(inverted_index):
