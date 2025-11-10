@@ -1,13 +1,16 @@
 import heapq
-from enum import StrEnum
+import json
+import multiprocessing
 from collections import defaultdict
 from enum import StrEnum
+from typing import Self
 
+import spacy
 from tqdm import tqdm
-import json
 
 FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs-tokenized.jsonl"
 NUM_ARTICLES = 100000
+
 
 class CountTracker:
     def __init__(self):
@@ -76,7 +79,9 @@ class DocumentField(StrEnum):
 
 
 class InvertedIndex:
-    def __init__(self, file_path: str | None = None, document_limit: int | None = None):
+    def __init__(
+        self,
+    ):
         self.token_idxs: dict[str, int] = {}
         self.title_postings: list[dict[int, list[int]]] = []
         self.body_postings: list[dict[int, list[int]]] = []
@@ -85,8 +90,47 @@ class InvertedIndex:
         self.docu: list[set[int]] = []
         self.urls: list[str] = []
 
-        if file_path:
-            self.build_from_tokenized_file(file_path, document_limit)
+    @classmethod
+    def from_tokenized_file(
+        cls,
+        file_path: str,
+        document_limit: int | None = None,
+    ) -> Self:
+        inverted_index = cls()
+        inverted_index.build_from_tokenized_file(
+            file_path,
+            document_limit,
+        )
+        return inverted_index
+
+    @classmethod
+    def from_file(
+        cls,
+        file_path: str,
+        document_limit: int | None = None,
+    ) -> Self:
+        inverted_index = cls()
+        inverted_index.build_from_file(
+            file_path,
+            document_limit,
+        )
+        return inverted_index
+
+    def build_from_file(self, file_path: str, document_limit: int | None):
+        for doc_idx, field, token_position, token in iter_tokenized_docs(
+            file_path, document_limit
+        ):
+            self._add_token(
+                token=token,
+                document_idx=doc_idx,
+                token_position=token_position,
+                document_field=field,
+            )
+        self._compute_frequencies()
+        self._load_urls(
+            file_path,
+            document_limit,
+        )
 
     def build_from_tokenized_file(self, file_path: str, document_limit: int | None):
         with open(file_path, "r", encoding="utf-8") as file:
@@ -109,7 +153,7 @@ class InvertedIndex:
                         document_field=DocumentField.BODY,
                     )
             self._compute_frequencies()
-            self._compute_urls(file_path, document_limit)
+            self._load_urls_from_tokenized_file(file_path, document_limit)
 
     def _add_token(
         self,
@@ -137,7 +181,19 @@ class InvertedIndex:
         for i, d in enumerate(self.docu):
             self.documents[i] = list(d)
 
-    def _compute_urls(self, file_path: str, document_limit: int | None):
+    def _load_urls(self, file_path: str, document_limit: int | None):
+        with open(file_path, "r", encoding="utf-8") as file:
+            for doc_idx, line in enumerate(file):
+                if document_limit is not None and doc_idx >= document_limit:
+                    break
+                row = line.rstrip("\n").split("\t", 3)
+                if len(row) != 4:
+                    continue
+                self.urls.append(row[1])
+
+    def _load_urls_from_tokenized_file(
+        self, file_path: str, document_limit: int | None
+    ):
         with open(file_path, "r", encoding="utf-8") as file:
             for document_idx, line in enumerate(file):
                 if document_limit and document_idx >= document_limit:
@@ -169,8 +225,43 @@ class InvertedIndex:
         return searched_idxs
 
 
+nlp = spacy.load(name="en_core_web_sm", disable=["parser", "ner"])
+
+
+BATCH_SIZE = 1
+NUM_PROCESSES = multiprocessing.cpu_count()
+
+
+def iter_docs(file_path: str, max_docs: int | None = None):
+    with open(file_path, "r", encoding="utf-8") as file:
+        for doc_idx, line in enumerate(file):
+            if max_docs is not None and doc_idx >= max_docs:
+                break
+            row = line.rstrip("\n").split("\t", 3)
+            if len(row) != 4:
+                continue
+            yield row[2], (doc_idx, DocumentField.TITLE)
+            yield row[3], (doc_idx, DocumentField.BODY)
+
+
+def iter_tokenized_docs(file_path: str, document_limit: int | None = None):
+    total_texts = (document_limit * 2) if document_limit is not None else None
+    with tqdm(total=total_texts, desc="Tokenizing texts", unit="str") as pbar:
+        for doc, (doc_idx, field) in nlp.pipe(
+            iter_docs(file_path, max_docs=document_limit),
+            as_tuples=True,
+            batch_size=BATCH_SIZE,
+            n_process=NUM_PROCESSES,
+        ):
+            for offset, token in enumerate(doc):
+                if not token.is_stop and token.is_alpha:
+                    yield doc_idx, field, offset, token.lemma_.lower()
+
+            pbar.update(1)
+
+
 def main():
-    inverted_index = InvertedIndex(
+    inverted_index = InvertedIndex.from_tokenized_file(
         file_path=FILENAME,
         document_limit=NUM_ARTICLES,
     )

@@ -40,9 +40,9 @@ class DocumentSet:
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
         # TODO: Avoid splitting via split()
-        tokens = [nlp(text=text)[0] for text in text.split()]
+        tokens = [token.lemma_.lower() for token in nlp(text=text)]
         if len(tokens) == 1:
-            token = tokens[0].lemma_.lower()
+            token = tokens[0]
             token_idx = inverted_index.token_idxs.get(token, -1)
             if token_idx == -1:
                 return cls()
@@ -57,7 +57,6 @@ class DocumentSet:
                     postings[doc_idx][DocumentField.BODY.to_int()].append(pos)
             return cls(documents=postings)
         else:
-            tokens = [token.lemma_.lower() for token in tokens]
             token_idxs = [inverted_index.token_idxs.get(token, -1) for token in tokens]
             if any(token_idx == -1 for token_idx in token_idxs):
                 return cls()
