@@ -12,7 +12,7 @@ app = typer.Typer()
 
 @app.command()
 def search():
-    inverted_index = InvertedIndex(
+    inverted_index = InvertedIndex.from_file(
         file_path="tiny.txt",
     )
     console = Console()
@@ -22,7 +22,7 @@ def search():
         result = search_engine.search(
             inverted_index,
             query,
-        )
+        ).materialize()
         console.print(f"[yellow]Found {len(result)} documents:[/yellow]")
         if result:
             table = Table("Document ID", "URL")
