@@ -24,7 +24,7 @@ class DocumentField(StrEnum):
                 return 1
 
 
-def process_and_write(
+def tokenize_and_save(
     input_path,
     output_path,
     nlp,

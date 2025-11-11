@@ -205,17 +205,3 @@ class InvertedIndex:
                 count_tracker.increase_smallest()
 
         return searched_idxs
-
-
-def main():
-    inverted_index = InvertedIndex.from_tokenized_file(
-        file_path=FILENAME,
-        document_limit=NUM_ARTICLES,
-    )
-
-    for i in inverted_index.search(["area"]):
-        print(inverted_index.urls[i])
-
-
-if __name__ == "__main__":
-    main()
