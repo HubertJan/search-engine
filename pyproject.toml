@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 search-engine = "search_engine.cli:app"
+tokenize-msmarco = "search_engine.scripts.tokenize_msmarco:main"
 
 [build-system]
 requires = ["hatchling"]

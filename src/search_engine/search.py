@@ -1,21 +1,9 @@
 from collections import defaultdict
-from dataclasses import dataclass
 from typing import NewType, Self
-
-import spacy
 
 from search_engine.inverted_index import DocumentField, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
-
-
-@dataclass
-class Posting:
-    document_idx: int
-    position: int
-    field: DocumentField
-
-
-nlp = spacy.load(name="en_core_web_sm", disable=["parser", "ner"])
+from search_engine.tokenization import tokenize_with_lemmas
 
 DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
@@ -39,8 +27,7 @@ class DocumentSet:
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
-        # TODO: Avoid splitting via split()
-        tokens = [nlp(text=text_token)[0].lemma_.lower() for text_token in text.split()]
+        tokens = tokenize_with_lemmas(text)
         if len(tokens) == 1:
             token = tokens[0]
             token_idx = inverted_index.token_idxs.get(token, -1)
@@ -155,8 +142,12 @@ class DocumentSet:
             if doc_idx in all_matched_postings:
                 existing_title, existing_body = all_matched_postings[doc_idx]
                 all_matched_postings[doc_idx] = (
-                    sorted(set(existing_title + title_positions)),
-                    sorted(set(existing_body + body_positions)),
+                    sorted(
+                        set(existing_title + title_positions),
+                    ),
+                    sorted(
+                        set(existing_body + body_positions),
+                    ),
                 )
             else:
                 all_matched_postings[doc_idx] = (
