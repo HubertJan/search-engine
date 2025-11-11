@@ -19,15 +19,26 @@ def search():
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
         query = parse_query(text_query)
-        result = search_engine.search(
-            inverted_index,
-            query,
-        ).materialize()
+
+        try:
+            result = search_engine.search(
+                inverted_index,
+                query,
+            ).materialize()
+        except RuntimeError as e:
+            console.print(f"[red]Error: {e}[/red]")
+            continue
+
         console.print(f"[yellow]Found {len(result)} documents:[/yellow]")
         if result:
-            table = Table("Document ID", "URL")
-            for doc_idx in result.keys():
-                table.add_row(str(doc_idx), inverted_index.urls[doc_idx])
+            table = Table("Document ID", "Title", "URL")
+            for i in range(min(10, len(result))):
+                doc_idx = list(result.keys())[i]
+                table.add_row(
+                    str(doc_idx),
+                    inverted_index.titles[doc_idx],
+                    inverted_index.urls[doc_idx],
+                )
             console.print(table)
         else:
             console.print("[red]No documents found.[/red]")

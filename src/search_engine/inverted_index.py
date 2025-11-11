@@ -89,6 +89,7 @@ class InvertedIndex:
         self.document_frequencies: list[int] = []
         self.docu: list[set[int]] = []
         self.urls: list[str] = []
+        self.titles: list[str] = []
 
     @classmethod
     def from_tokenized_file(
@@ -128,6 +129,10 @@ class InvertedIndex:
             )
         self._compute_frequencies()
         self._load_urls(
+            file_path,
+            document_limit,
+        )
+        self._load_titles(
             file_path,
             document_limit,
         )
@@ -190,6 +195,26 @@ class InvertedIndex:
                 if len(row) != 4:
                     continue
                 self.urls.append(row[1])
+
+    def _load_titles(self, file_path: str, document_limit: int | None):
+        with open(file_path, "r", encoding="utf-8") as file:
+            for doc_idx, line in enumerate(file):
+                if document_limit is not None and doc_idx >= document_limit:
+                    break
+                row = line.rstrip("\n").split("\t", 3)
+                if len(row) != 4:
+                    continue
+                self.titles.append(row[2])
+
+    def _load_titles_from_tokenized_file(
+        self, file_path: str, document_limit: int | None
+    ):
+        with open(file_path, "r", encoding="utf-8") as file:
+            for document_idx, line in enumerate(file):
+                if document_limit and document_idx >= document_limit:
+                    break
+                record = json.loads(line)
+                self.titles.append(record["title"])
 
     def _load_urls_from_tokenized_file(
         self, file_path: str, document_limit: int | None

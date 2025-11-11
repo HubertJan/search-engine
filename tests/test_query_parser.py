@@ -62,3 +62,19 @@ def test_complex_boolean_with_parentheses_and_negation():
     )
 
     assert ast[0] == expected
+
+
+def test_and_not():
+    query = "president AND NOT cat"
+
+    ast = content.parseString(query)
+
+    expected = AndNode(
+        OrNode(
+            AndNode(TextNode("emotion"), TextNode("happy")),
+            AndNode(TextNode("sadness"), NotNode(TextNode("depression"))),
+        ),
+        NotNode(TextNode("freud")),
+    )
+
+    assert ast[0] == expected
