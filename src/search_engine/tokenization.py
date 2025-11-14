@@ -5,7 +5,9 @@ from enum import StrEnum
 import spacy
 from tqdm import tqdm
 
-nlp = spacy.load(name="en_core_web_sm", disable=["parser", "ner"])
+nlp = spacy.load(
+    name="en_core_web_sm", disable=["parser", "ner", "tagger", "lemmatizer"]
+)
 
 
 BATCH_SIZE = 1
@@ -36,7 +38,7 @@ def tokenize_and_save(
     docs_by_id = {}
 
     with open(output_path, "w", encoding="utf-8") as out_f:
-        for doc, (doc_id, url, field) in tqdm(
+        for doc, result in tqdm(
             nlp.pipe(
                 iter_docs(input_path, max_docs=max_docs),
                 as_tuples=True,
@@ -46,6 +48,7 @@ def tokenize_and_save(
             desc="Processing",
             total=max_docs,
         ):
+            (doc_id, url, field) = result
             tokens = [
                 token.lemma_.lower()
                 for token in doc
@@ -75,14 +78,14 @@ def iter_docs(file_path: str, max_docs: int | None = None):
             row = line.rstrip("\n").split("\t", 3)
             if len(row) != 4:
                 continue
-            yield row[2], (doc_idx, DocumentField.TITLE)
-            yield row[3], (doc_idx, DocumentField.BODY)
+            yield row[2], (row[0], row[1], DocumentField.TITLE)
+            yield row[3], (row[0], row[1], DocumentField.BODY)
 
 
 def iter_tokenized_docs(file_path: str, document_limit: int | None = None):
     total_texts = (document_limit * 2) if document_limit is not None else None
     with tqdm(total=total_texts, desc="Tokenizing texts", unit="str") as pbar:
-        for doc, (doc_idx, field) in nlp.pipe(
+        for doc, (doc_idx, _, field) in nlp.pipe(
             iter_docs(file_path, max_docs=document_limit),
             as_tuples=True,
             batch_size=BATCH_SIZE,
@@ -90,11 +93,11 @@ def iter_tokenized_docs(file_path: str, document_limit: int | None = None):
         ):
             for offset, token in enumerate(doc):
                 if not token.is_stop and token.is_alpha:
-                    yield doc_idx, field, offset, token.lemma_.lower()
+                    yield doc_idx, field, offset, token.text.lower()
 
             pbar.update(1)
 
 
 def tokenize_with_lemmas(text: str) -> list[str]:
     # TODO: Avoid splitting via split()
-    return [nlp(text=text_token)[0].lemma_.lower() for text_token in text.split()]
+    return [nlp(text=text_token)[0].text.lower() for text_token in text.split()]

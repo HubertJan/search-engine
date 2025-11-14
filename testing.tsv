@@ -1,0 +1,39 @@
+D0		catXXXX	cat
+D1		dogXXXX	dog
+D2		bitesXXXX	bites
+D3		catcatXXXX	cat cat
+D4		catdogXXXX	cat dog
+D5		catbitesXXXX	cat bites
+D6		dogcatXXXX	dog cat
+D7		dogdogXXXX	dog dog
+D8		dogbitesXXXX	dog bites
+D9		bitescatXXXX	bites cat
+D10		bitesdogXXXX	bites dog
+D11		bitesbitesXXXX	bites bites
+D12		catcatcatXXXX	cat cat cat
+D13		catcatdogXXXX	cat cat dog
+D14		catcatbitesXXXX	cat cat bites
+D15		catdogcatXXXX	cat dog cat
+D16		catdogdogXXXX	cat dog dog
+D17		catdogbitesXXXX	cat dog bites
+D18		catbitescatXXXX	cat bites cat
+D19		catbitesdogXXXX	cat bites dog
+D20		catbitesbitesXXXX	cat bites bites
+D21		dogcatcatXXXX	dog cat cat
+D22		dogcatdogXXXX	dog cat dog
+D23		dogcatbitesXXXX	dog cat bites
+D24		dogdogcatXXXX	dog dog cat
+D25		dogdogdogXXXX	dog dog dog
+D26		dogdogbitesXXXX	dog dog bites
+D27		dogbitescatXXXX	dog bites cat
+D28		dogbitesdogXXXX	dog bites dog
+D29		dogbitesbitesXXXX	dog bites bites
+D30		bitescatcatXXXX	bites cat cat
+D31		bitescatdogXXXX	bites cat dog
+D32		bitescatbitesXXXX	bites cat bites
+D33		bitesdogcatXXXX	bites dog cat
+D34		bitesdogdogXXXX	bites dog dog
+D35		bitesdogbitesXXXX	bites dog bites
+D36		bitesbitescatXXXX	bites bites cat
+D37		bitesbitesdogXXXX	bites bites dog
+D38		bitesbitesbitesXXXX	bites bites bites

@@ -95,8 +95,8 @@ class DocumentSet:
             first_positions_title, first_positions_body = self.documents[doc_idx]
             second_positions_title, second_positions_body = other.documents[doc_idx]
             all_matched_postings[doc_idx] = (
-                first_positions_title + second_positions_title,
-                first_positions_body + second_positions_body,
+                sorted(first_positions_title + second_positions_title),
+                sorted(first_positions_body + second_positions_body),
             )
 
         additional_documents: defaultdict[
@@ -115,8 +115,12 @@ class DocumentSet:
                     if doc_idx in exclusion_set:
                         continue
                     additional_documents[doc_idx] = (
-                        additional_documents[doc_idx][0] + documents[doc_idx][0],
-                        additional_documents[doc_idx][1] + documents[doc_idx][1],
+                        sorted(
+                            additional_documents[doc_idx][0] + documents[doc_idx][0]
+                        ),
+                        sorted(
+                            additional_documents[doc_idx][1] + documents[doc_idx][1]
+                        ),
                     )
                     break
 
