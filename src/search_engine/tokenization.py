@@ -5,9 +5,17 @@ from enum import StrEnum
 import spacy
 from tqdm import tqdm
 
-nlp = spacy.load(
-    name="en_core_web_sm", disable=["parser", "ner", "tagger", "lemmatizer"]
-)
+
+def setup_nlp():
+    nlp = spacy.load("en_core_web_sm")
+    nlp.remove_pipe("lemmatizer")
+    nlp.add_pipe("lemmatizer", config={"mode": "lookup"})
+    nlp.initialize()
+
+    return nlp
+
+
+nlp = setup_nlp()
 
 
 BATCH_SIZE = 1
@@ -93,11 +101,10 @@ def iter_tokenized_docs(file_path: str, document_limit: int | None = None):
         ):
             for offset, token in enumerate(doc):
                 if not token.is_stop and token.is_alpha:
-                    yield doc_idx, field, offset, token.text.lower()
+                    yield doc_idx, field, offset, token.lemma_
 
             pbar.update(1)
 
 
 def tokenize_with_lemmas(text: str) -> list[str]:
-    # TODO: Avoid splitting via split()
-    return [nlp(text=text_token)[0].text.lower() for text_token in text.split()]
+    return [text_token.lemma_ for text_token in nlp(text)]
