@@ -13,11 +13,16 @@ dependencies = [
     "spacy>=3.8.7",
     "spacy-lookups-data>=1.0.5",
     "typer>=0.20.0",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+
 ]
 
 [project.scripts]
 search-engine = "search_engine.cli:app"
 tokenize-msmarco = "search_engine.scripts.tokenize_msmarco:main"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [build-system]
 requires = ["hatchling"]
