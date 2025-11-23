@@ -2,51 +2,53 @@
 #include <vector>
 #include <fstream>
 #include <sstream>
+#include <iostream>
+#include <chrono>
 #include "tokenizer.cpp"
 #include "inverted_index.cpp"
 
 using namespace std;
+using namespace std::chrono;
 
-
-int count_documents(string filename) {
+int count_documents(string filename, high_resolution_clock::time_point start_time) {
     ifstream file(filename);
     if (!file.is_open()) {
         cerr << "Failed to open file.\n";
         return 1;
     }
-    
-    int document_count = 0;
+
     string line;
-    while (getline(file, line))
+    int document_count = 0;
+    while (getline(file, line)) {
         ++document_count;
+        if (document_count % 10000 == 0) {
+            auto current_time = high_resolution_clock::now();
+            double elapsed_seconds = duration_cast<duration<double>>(current_time - start_time).count();
+            double docs_per_sec = document_count / elapsed_seconds;
+
+            cout << "\rCounting documents... (" << document_count << " counted, "
+                 << docs_per_sec << " docs/sec)" << flush;
+        }
+    }
+
     file.close();
+    auto end_time = high_resolution_clock::now();
+    double total_time = duration_cast<duration<double>>(end_time - start_time).count();
+    double final_rate = document_count / total_time;
+
+    cout << "\rCounting documents... (" << document_count << " counted, "
+         << final_rate << " docs/sec)\n";
 
     return document_count;
 }
 
-
-int main(int argc, char* argv[]) {
-    if (argc < 2) {
-        cerr << "Usage: " << argv[0] << " <filename>\n";
-        return 1;
-    }
-    string filename = argv[1];
-
-    cout << "Counting documents..." << endl;
-    int num_documents = count_documents(filename);
-
-    ifstream file(filename);
-    if (!file.is_open()) {
-        cerr << "Failed to open file.\n";
-        return 1;
-    }
-
+InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_clock::time_point start_time) {
     int document_idx = 0;
     int token_position = 0;
     string line;
     InvertedIndex inverted_index = InvertedIndex();
     SETokenizer tokenizer = SETokenizer();
-    
+
     while (getline(file, line)) {
         stringstream ss(line);
         string doc_id, url, title, body;
@@ -79,16 +81,56 @@ int main(int argc, char* argv[]) {
             );
         };
         
-        if (document_idx % (num_documents / 10000) == 0) {
-            float progress = (float) document_idx * 100 / num_documents;
+        int update_interval = max(1, num_documents / 100);
+        if (document_idx % update_interval == 0 || document_idx == num_documents) {
+            float progress = (float)document_idx * 100 / num_documents;
             progress = round(progress * 100.0) / 100.0;
-            cout << "\rTokenizing " << num_documents << " documents... (" << progress << "% done)" << std::flush;
-        }
 
+            auto current_time = high_resolution_clock::now();
+            double elapsed_seconds = duration_cast<duration<double>>(current_time - start_time).count();
+            double docs_per_sec = document_idx / max(elapsed_seconds, 1e-6);
+
+            cout << "\rTokenizing " << num_documents << " documents... ("
+                << progress << "% done, "
+                << docs_per_sec << " docs/sec)" << flush;
+        }
         document_idx++;
     }
+    cout << "\n";
 
-    cout << "\rTokenizing " << num_documents << " documents... (100.00% done)\n" << std::flush;
+    return inverted_index;
+}
+
+
+
+int main(int argc, char* argv[]) {
+    if (argc < 2) {
+        cerr << "Usage: " << argv[0] << " <filename>\n";
+        return 1;
+    }
+    string filename = argv[1];
+    ifstream file(filename);
+    if (!file.is_open()) {
+        cerr << "Failed to open file.\n";
+        return 1;
+    }
+    
+    auto counting_start_time = high_resolution_clock::now();
+    int num_documents = count_documents(filename, counting_start_time);
+    auto counting_end_time = high_resolution_clock::now();
+    double counting_total_time = duration_cast<duration<double>>(counting_end_time - counting_start_time).count();
+
+    auto tokenization_start_time = high_resolution_clock::now();
+    InvertedIndex inverted_index = create_index(file, num_documents, tokenization_start_time);
+    auto tokenization_end_time = high_resolution_clock::now();
+    double tokenization_total_time = duration_cast<duration<double>>(tokenization_end_time - tokenization_start_time).count();
+
+    auto total_time = counting_total_time + tokenization_total_time;
+
+    cout << "Total time taken: " << total_time << " s" << endl;
+    cout << "-> Counting:      " << counting_total_time << " s" << endl;
+    cout << "-> Tokenization:  " << tokenization_total_time << " s" << endl;
+
     file.close();
 
     return 0;
