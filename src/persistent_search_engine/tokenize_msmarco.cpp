@@ -28,7 +28,7 @@ int count_documents(string filename, high_resolution_clock::time_point start_tim
             double docs_per_sec = document_count / elapsed_seconds;
 
             cout << "\rCounting documents... (" << document_count << " counted, "
-                 << docs_per_sec << " docs/sec)" << flush;
+                 << docs_per_sec << " docs/s)" << flush;
         }
     }
 
