@@ -12,60 +12,6 @@ FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs-tokenized.jsonl"
 NUM_ARTICLES = 100000
 
 
-class CountTracker:
-    def __init__(self):
-        self.counts = {}
-        self.max_counts = {}
-        self.min_heap = []
-        self.active = set()
-
-    def add(self, key, max_count):
-        if key in self.counts:
-            raise ValueError(f"Index '{key}' already exists.")
-        self.counts[key] = 0
-        self.max_counts[key] = max_count
-        heapq.heappush(self.min_heap, (0, key))
-        if max_count > 0:
-            self.active.add(key)
-
-    def _clean_heap(self):
-        while self.min_heap:
-            count, key = self.min_heap[0]
-            if self.counts[key] != count or key not in self.active:
-                heapq.heappop(self.min_heap)
-            else:
-                break
-
-    def get_smallest(self):
-        self._clean_heap()
-        if not self.min_heap:
-            return None
-        return self.min_heap[0][1]
-
-    def increase_smallest(self):
-        key = self.get_smallest()
-        if key is None:
-            return None
-        self.counts[key] += 1
-        if self.counts[key] >= self.max_counts[key]:
-            self.active.discard(key)
-        heapq.heappush(self.min_heap, (self.counts[key], key))
-        return key
-
-    def increase_all(self):
-        changed = False
-        for key in list(self.active):
-            if self.counts[key] < self.max_counts[key]:
-                self.counts[key] += 1
-                changed = True
-                if self.counts[key] >= self.max_counts[key]:
-                    self.active.discard(key)
-                heapq.heappush(self.min_heap, (self.counts[key], key))
-        if not changed:
-            self.min_heap.clear()
-        return changed
-
-
 class InvertedIndex:
     def __init__(
         self,
