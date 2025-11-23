@@ -2,6 +2,7 @@
 #include <vector>
 #include <fstream>
 #include <sstream>
+#include <iomanip>
 #include <iostream>
 #include <chrono>
 #include "tokenizer.cpp"
@@ -37,7 +38,7 @@ int count_documents(string filename, high_resolution_clock::time_point start_tim
     double final_rate = document_count / total_time;
 
     cout << "\rCounting documents... (" << document_count << " counted, "
-         << final_rate << " docs/sec)\n";
+         << final_rate << " docs/s)\n";
 
     return document_count;
 }
@@ -84,15 +85,15 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         int update_interval = max(1, num_documents / 100);
         if (document_idx % update_interval == 0 || document_idx == num_documents) {
             float progress = (float)document_idx * 100 / num_documents;
-            progress = round(progress * 100.0) / 100.0;
 
             auto current_time = high_resolution_clock::now();
             double elapsed_seconds = duration_cast<duration<double>>(current_time - start_time).count();
             double docs_per_sec = document_idx / max(elapsed_seconds, 1e-6);
 
             cout << "\rTokenizing " << num_documents << " documents... ("
+                << fixed << setprecision(2)
                 << progress << "% done, "
-                << docs_per_sec << " docs/sec)" << flush;
+                << docs_per_sec << " docs/s)" << flush;
         }
         document_idx++;
     }
