@@ -62,25 +62,25 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         
         token_position = 0;
         vector<string> title_tokens = tokenizer.tokenize(title);
-        // for (string title_token : title_tokens) {
-        //     inverted_index.add_token(
-        //         title_token,
-        //         document_idx,
-        //         token_position++,
-        //         DocumentField::TITLE
-        //     );
-        // };
+        for (string title_token : title_tokens) {
+            inverted_index.add_token(
+                title_token,
+                document_idx,
+                token_position++,
+                DocumentField::TITLE
+            );
+        };
         
         token_position = 0;
         vector<string> body_tokens = tokenizer.tokenize(body);
-        // for (string body_token : body_tokens) {
-        //     inverted_index.add_token(
-        //         body_token,
-        //         document_idx,
-        //         token_position++,
-        //         DocumentField::BODY
-        //     );
-        // };
+        for (string body_token : body_tokens) {
+            inverted_index.add_token(
+                body_token,
+                document_idx,
+                token_position++,
+                DocumentField::BODY
+            );
+        };
         
         int update_interval = max(1, num_documents / 10000);
         if (document_idx % update_interval == 0 || document_idx == num_documents) {
@@ -89,11 +89,18 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
             auto current_time = high_resolution_clock::now();
             double elapsed_seconds = duration_cast<duration<double>>(current_time - start_time).count();
             double docs_per_sec = document_idx / max(elapsed_seconds, 1e-6);
+            double remaining_seconds = (num_documents - document_idx) / docs_per_sec;
+            int remaining_hours = int(remaining_seconds / 3600);
+            remaining_seconds -= remaining_hours * 3600;
+            int remaining_minutes = remaining_seconds / 60;
+            remaining_seconds -= remaining_minutes * 60;
 
+            std::cout << "\r" << std::string(100, ' ') << "\r";
             cout << "\rTokenizing " << num_documents << " documents... ("
                 << fixed << setprecision(2)
                 << progress << "% done, "
-                << docs_per_sec << " docs/s)" << flush;
+                << docs_per_sec << " docs/s, "
+                << remaining_hours << ":" << remaining_minutes << ":" << remaining_seconds << " remaining)" << flush;
         }
         document_idx++;
     }
