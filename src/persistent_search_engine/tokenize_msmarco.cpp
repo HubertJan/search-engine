@@ -62,25 +62,25 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         
         token_position = 0;
         vector<string> title_tokens = tokenizer.tokenize(title);
-        for (string title_token : title_tokens) {
-            inverted_index.add_token(
-                title_token,
-                document_idx,
-                token_position++,
-                DocumentField::TITLE
-            );
-        };
+        // for (string title_token : title_tokens) {
+        //     inverted_index.add_token(
+        //         title_token,
+        //         document_idx,
+        //         token_position++,
+        //         DocumentField::TITLE
+        //     );
+        // };
         
         token_position = 0;
         vector<string> body_tokens = tokenizer.tokenize(body);
-        for (string body_token : body_tokens) {
-            inverted_index.add_token(
-                body_token,
-                document_idx,
-                token_position++,
-                DocumentField::BODY
-            );
-        };
+        // for (string body_token : body_tokens) {
+        //     inverted_index.add_token(
+        //         body_token,
+        //         document_idx,
+        //         token_position++,
+        //         DocumentField::BODY
+        //     );
+        // };
         
         int update_interval = max(1, num_documents / 10000);
         if (document_idx % update_interval == 0 || document_idx == num_documents) {

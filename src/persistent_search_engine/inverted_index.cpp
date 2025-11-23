@@ -45,7 +45,7 @@ class InvertedIndex {
             }
 
             // documents[token_idx].insert(doc_idx);
-            body_postings[token_idx][doc_idx].push_back(token_position);
+            // body_postings[token_idx][doc_idx].push_back(token_position);
 
             // if (field == DocumentField::TITLE) {
             //     title_postings[token_idx][doc_idx].push_back(token_position);
