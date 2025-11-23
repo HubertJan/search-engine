@@ -37,7 +37,7 @@ class InvertedIndex {
                 token_idx = token_idxs.size();
                 token_idxs[token] = token_idx;
 
-                title_postings.emplace_back();
+                // title_postings.emplace_back();
                 body_postings.emplace_back();
                 // documents.emplace_back();
             } else {
@@ -45,12 +45,13 @@ class InvertedIndex {
             }
 
             // documents[token_idx].insert(doc_idx);
+            body_postings[token_idx][doc_idx].push_back(token_position);
 
-            if (field == DocumentField::TITLE) {
-                title_postings[token_idx][doc_idx].push_back(token_position);
-            } else {
-                body_postings[token_idx][doc_idx].push_back(token_position);
-            }
+            // if (field == DocumentField::TITLE) {
+            //     title_postings[token_idx][doc_idx].push_back(token_position);
+            // } else {
+            //     body_postings[token_idx][doc_idx].push_back(token_position);
+            // }
         }
 
         void register_document(int document_idx, const string& title, const string& url) {
