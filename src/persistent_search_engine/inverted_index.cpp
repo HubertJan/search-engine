@@ -39,12 +39,12 @@ class InvertedIndex {
 
                 title_postings.emplace_back();
                 body_postings.emplace_back();
-                documents.emplace_back();
+                // documents.emplace_back();
             } else {
                 token_idx = it->second;
             }
 
-            documents[token_idx].insert(doc_idx);
+            // documents[token_idx].insert(doc_idx);
 
             if (field == DocumentField::TITLE) {
                 title_postings[token_idx][doc_idx].push_back(token_position);

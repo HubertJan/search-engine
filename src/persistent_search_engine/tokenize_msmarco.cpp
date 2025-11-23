@@ -82,7 +82,7 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
             );
         };
         
-        int update_interval = max(1, num_documents / 100);
+        int update_interval = max(1, num_documents / 10000);
         if (document_idx % update_interval == 0 || document_idx == num_documents) {
             float progress = (float)document_idx * 100 / num_documents;
 
