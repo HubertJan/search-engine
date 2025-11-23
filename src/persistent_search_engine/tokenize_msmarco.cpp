@@ -97,10 +97,13 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
 
             std::cout << "\r" << std::string(100, ' ') << "\r";
             cout << "\rTokenizing " << num_documents << " documents... ("
-                << fixed << setprecision(2)
-                << progress << "% done, "
-                << docs_per_sec << " docs/s, "
-                << remaining_hours << ":" << remaining_minutes << ":" << remaining_seconds << " remaining)" << flush;
+                 << fixed << setprecision(2)
+                 << progress << "% done, "
+                 << docs_per_sec << " docs/s, "
+                 << setw(2) << setfill('0') << remaining_hours << ":"
+                 << setw(2) << setfill('0') << remaining_minutes << ":"
+                 << setw(2) << setfill('0') << remaining_seconds
+                 << " remaining)" << flush;
         }
         document_idx++;
     }
