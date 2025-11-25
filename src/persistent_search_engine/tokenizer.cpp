@@ -7,6 +7,7 @@
 
 using namespace std;
 using namespace lucene::util;
+using namespace lucene::util;
 using namespace lucene::analysis;
 using namespace lucene::analysis;
 using namespace lucene::analysis::standard;
@@ -33,8 +34,9 @@ class SETokenizer {
             
             Token token;
             while (tokenStream->next(&token)) {
-                const TCHAR* term = token.termBuffer();
-                string utf8 = this->to_utf8(term);
+                const TCHAR* buf = token.termBuffer();
+                size_t len = token.termLength();
+                std::string utf8 = to_utf8(buf, len);
                 const sb_symbol* stem = sb_stemmer_stem(this->stemmer, (const sb_symbol*)utf8.c_str(), utf8.size());
                 string final = stem ? string((const char*)stem) : utf8;
                 tokens.push_back(final);
@@ -49,20 +51,11 @@ class SETokenizer {
 
 
     private:
-        static wstring to_wstring(const string& str) {
-            wstring ws;
-            ws.reserve(str.size());
-        
-            for (size_t i = 0; i < str.size(); ++i)
-                ws.push_back((unsigned char)str[i]);
-        
-            return ws;
+        static basic_string<TCHAR> to_wstring(const string& s) {
+            return basic_string<TCHAR>(s.begin(), s.end());
         }
 
-        static string to_utf8(const TCHAR* ws) {
-            string result;
-            while (*ws)
-                result.push_back((char)*ws++);
-            return result;
+        static inline string to_utf8(const TCHAR* t, size_t len) {
+            return string(t, t + len);
         }
 };

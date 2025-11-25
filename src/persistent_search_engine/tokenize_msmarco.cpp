@@ -89,16 +89,25 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
             auto current_time = high_resolution_clock::now();
             double elapsed_seconds = duration_cast<duration<double>>(current_time - start_time).count();
             double docs_per_sec = document_idx / max(elapsed_seconds, 1e-6);
+
+            int elapsed_hours = int(elapsed_seconds / 3600);
+            elapsed_seconds -= elapsed_hours * 3600;
+            int elapsed_minutes = elapsed_seconds / 60;
+            elapsed_seconds -= elapsed_minutes * 60;
             int remaining_seconds = int((num_documents - document_idx) / docs_per_sec);
             int remaining_hours = int(remaining_seconds / 3600);
             remaining_seconds -= remaining_hours * 3600;
             int remaining_minutes = remaining_seconds / 60;
             remaining_seconds -= remaining_minutes * 60;
 
-            cout << "\rTokenizing " << num_documents << " documents... ("
+            cout << "\r" << string(100, ' ') << "\r";
+            cout << "\rTokenizing documents... ("
                  << fixed << setprecision(2)
                  << progress << "% done, "
                  << docs_per_sec << " docs/s, "
+                 << setw(2) << setfill('0') << elapsed_hours << ":"
+                 << setw(2) << setfill('0') << elapsed_minutes << ":"
+                 << setw(2) << setfill('0') << int(elapsed_seconds) << " running, "
                  << setw(2) << setfill('0') << remaining_hours << ":"
                  << setw(2) << setfill('0') << remaining_minutes << ":"
                  << setw(2) << setfill('0') << remaining_seconds
