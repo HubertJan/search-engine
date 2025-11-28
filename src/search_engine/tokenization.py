@@ -1,25 +1,19 @@
 import json
-import multiprocessing
 from enum import StrEnum
-
-import spacy
 from tqdm import tqdm
+import nltk
+from nltk.stem import SnowballStemmer
+from nltk.corpus import stopwords
+from nltk.tokenize import RegexpTokenizer
 
+try:
+    stopwords.words('english')
+except LookupError:
+    nltk.download('stopwords')
 
-def setup_nlp():
-    nlp = spacy.load("en_core_web_sm")
-    nlp.remove_pipe("lemmatizer")
-    nlp.add_pipe("lemmatizer", config={"mode": "lookup"})
-    nlp.initialize()
-
-    return nlp
-
-
-nlp = setup_nlp()
-
-
-BATCH_SIZE = 1
-NUM_PROCESSES = multiprocessing.cpu_count()
+stemmer = SnowballStemmer("english")
+tokenizer = RegexpTokenizer(r'\b\w+\b')
+stop_words = set(stopwords.words('english'))
 
 
 class DocumentField(StrEnum):
@@ -34,34 +28,32 @@ class DocumentField(StrEnum):
                 return 1
 
 
+def tokenize_stem_nltk(text: str) -> list[str]:
+    text_lower = text.lower()
+    raw_tokens = tokenizer.tokenize(text_lower)
+    filtered_tokens = [t for t in raw_tokens if t not in stop_words]
+    stemmed_tokens = [stemmer.stem(t) for t in filtered_tokens]
+    return stemmed_tokens
+
+
 def tokenize_and_save(
     input_path,
     output_path,
-    nlp,
     max_docs=None,
-    batch_size=100,
-    n_process=4,
 ):
-    """Stream through TSV file, tokenize title and body, and write JSONL."""
     docs_by_id = {}
+    total_items = max_docs * 2 if max_docs is not None else None
 
     with open(output_path, "w", encoding="utf-8") as out_f:
-        for doc, result in tqdm(
-            nlp.pipe(
-                iter_docs(input_path, max_docs=max_docs),
-                as_tuples=True,
-                batch_size=batch_size,
-                n_process=n_process,
-            ),
+        doc_iterator = iter_docs(input_path, max_docs=max_docs)
+        for text, context in tqdm(
+            doc_iterator,
             desc="Processing",
-            total=max_docs,
+            total=total_items,
         ):
-            (doc_id, url, field) = result
-            tokens = [
-                token.lemma_.lower()
-                for token in doc
-                if not token.is_stop and token.is_alpha
-            ]
+            (doc_id, url, field) = context
+            tokens = tokenize_stem_nltk(text)
+            
             if doc_id not in docs_by_id:
                 docs_by_id[doc_id] = {
                     "id": doc_id,
@@ -86,25 +78,24 @@ def iter_docs(file_path: str, max_docs: int | None = None):
             row = line.rstrip("\n").split("\t", 3)
             if len(row) != 4:
                 continue
-            yield row[2], (row[0], row[1], DocumentField.TITLE)
-            yield row[3], (row[0], row[1], DocumentField.BODY)
+            yield row[2], (doc_idx, row[1], DocumentField.TITLE)
+            yield row[3], (doc_idx, row[1], DocumentField.BODY)
 
 
 def iter_tokenized_docs(file_path: str, document_limit: int | None = None):
     total_texts = (document_limit * 2) if document_limit is not None else None
     with tqdm(total=total_texts, desc="Tokenizing texts", unit="str") as pbar:
-        for doc, (doc_idx, _, field) in nlp.pipe(
-            iter_docs(file_path, max_docs=document_limit),
-            as_tuples=True,
-            batch_size=BATCH_SIZE,
-            n_process=NUM_PROCESSES,
-        ):
-            for offset, token in enumerate(doc):
-                if not token.is_stop and token.is_alpha:
-                    yield doc_idx, field, offset, token.lemma_
+        doc_iterator = iter_docs(file_path, max_docs=document_limit)
+        for text, context in doc_iterator:
+            (doc_idx, _, field) = context
+            
+            tokens = tokenize_stem_nltk(text)
+            
+            for offset, token_str in enumerate(tokens):
+                yield doc_idx, field, offset, token_str
 
             pbar.update(1)
 
 
 def tokenize_with_lemmas(text: str) -> list[str]:
-    return [text_token.lemma_ for text_token in nlp(text)]
+    return tokenize_stem_nltk(text)

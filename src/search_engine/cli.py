@@ -13,7 +13,7 @@ app = typer.Typer()
 @app.command()
 def search():
     inverted_index = InvertedIndex.from_file(
-        file_path="tiny.txt",
+        file_path="testing.tsv",
     )
     console = Console()
     while True:
@@ -34,6 +34,7 @@ def search():
             table = Table("Document ID", "Title", "URL")
             for i in range(min(10, len(result))):
                 doc_idx = list(result.keys())[i]
+                print(doc_idx)
                 table.add_row(
                     str(doc_idx),
                     inverted_index.titles[doc_idx],

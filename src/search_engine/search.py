@@ -48,11 +48,14 @@ class DocumentSet:
             if any(token_idx == -1 for token_idx in token_idxs):
                 return cls()
 
-            doc_idxs = set([
+            doc_idxs = {
                 doc
                 for token_idx in token_idxs
-                for doc in inverted_index.documents[token_idx]
-            ])
+                for doc in (
+                    inverted_index.body_postings[token_idx]
+                    + inverted_index.title_postings[token_idx]
+                )
+            }
             postings = defaultdict(lambda: ([], []))
             for doc_idx in doc_idxs:
                 for field, doc_postings in [

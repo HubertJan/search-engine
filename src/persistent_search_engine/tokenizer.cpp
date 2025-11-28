@@ -28,15 +28,12 @@ class SETokenizer {
         
         vector<string> tokenize(const string& text) {
             vector<string> tokens;
-            tokens.reserve(32); // avoid reallocations for small texts
+            tokens.reserve(32);
 
-            // --- Fast wchar conversion (ASCII-safe) ---
             std::wstring wtext;
             wtext.reserve(text.size());
             for (unsigned char c : text)
                 wtext.push_back((wchar_t)c);
-
-            // --- Reusable Reader & TokenStream ---
             StringReader reader(wtext.c_str(), (int32_t)wtext.size());
 
             TokenStream* tokenStream =

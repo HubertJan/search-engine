@@ -152,5 +152,7 @@ int main(int argc, char* argv[]) {
 
     file.close();
 
+    inverted_index.persist_to_disk();
+
     return 0;
 }

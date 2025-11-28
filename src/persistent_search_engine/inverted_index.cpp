@@ -3,12 +3,21 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include <fstream>
+#include <cstdint>
+#include <iostream>
+
 
 using namespace std;
 
 enum class DocumentField {
     TITLE,
     BODY
+};
+
+struct TokenMeta {
+    uint64_t offset;
+    uint64_t length;
 };
 
 class InvertedIndex {
@@ -57,5 +66,53 @@ class InvertedIndex {
         void register_document(int document_idx, const string& title, const string& url) {
             this->titles.push_back(title);
             this->urls.push_back(url);
+        }
+
+        void persist_to_disk() {
+            unordered_map<string, TokenMeta> dictionary;
+            ofstream postings("postings.bin", ios::binary);
+
+            for (auto &p : token_idxs) {
+                string token = p.first;
+                int idx = p.second;
+
+                uint64_t start = postings.tellp();
+
+                // Write title postings
+                auto &tp = title_postings[idx];
+                int32_t tp_size = tp.size();
+                postings.write((char*)&tp_size, sizeof(tp_size));
+
+                for (auto &entry : tp) {
+                    int32_t docid = entry.first;
+                    auto &pos = entry.second;
+                    int32_t count = pos.size();
+
+                    postings.write((char*)&docid, sizeof(docid));
+                    postings.write((char*)&count, sizeof(count));
+                    postings.write((char*)pos.data(), count * sizeof(int32_t));
+                }
+
+                // Write body postings
+                auto &bp = body_postings[idx];
+                int32_t bp_size = bp.size();
+                postings.write((char*)&bp_size, sizeof(bp_size));
+
+                for (auto &entry : bp) {
+                    int32_t docid = entry.first;
+                    auto &pos = entry.second;
+                    int32_t count = pos.size();
+
+                    postings.write((char*)&docid, sizeof(docid));
+                    postings.write((char*)&count, sizeof(count));
+                    postings.write((char*)pos.data(), count * sizeof(int32_t));
+                }
+
+                uint64_t end = postings.tellp();
+
+                dictionary[token] = {start, end - start};
+            }
+
+            postings.close();
         }
 };
