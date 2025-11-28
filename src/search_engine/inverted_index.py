@@ -1,15 +1,16 @@
-import heapq
-import json
 from collections import defaultdict
 from typing import Self
-from warnings import deprecated
-
-from tqdm import tqdm
 
 from search_engine.tokenization import DocumentField, iter_tokenized_docs
 
 FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs-tokenized.jsonl"
 NUM_ARTICLES = 100000
+
+
+class Document:
+    def __init__(self, title: str, url: str):
+        self.title = title
+        self.url = url
 
 
 class InvertedIndex:
@@ -19,22 +20,8 @@ class InvertedIndex:
         self.token_idxs: dict[str, int] = {}
         self.title_postings: list[dict[int, list[int]]] = []
         self.body_postings: list[dict[int, list[int]]] = []
-        self.document_frequencies: list[int] = []
-        self.urls: list[str] = []
-        self.titles: list[str] = []
+        self.documents: list[Document] = []
 
-    @classmethod
-    def from_tokenized_file(
-        cls,
-        file_path: str,
-        document_limit: int | None = None,
-    ) -> Self:
-        inverted_index = cls()
-        inverted_index.build_from_tokenized_file(
-            file_path,
-            document_limit,
-        )
-        return inverted_index
 
     @classmethod
     def from_file(
@@ -48,6 +35,7 @@ class InvertedIndex:
             document_limit,
         )
         return inverted_index
+
 
     def build_from_file(self, file_path: str, document_limit: int | None):
         for doc_idx, field, token_position, token in iter_tokenized_docs(
@@ -67,35 +55,8 @@ class InvertedIndex:
                 row = line.rstrip("\n").split("\t", 3)
                 if len(row) != 4:
                     continue
-                self.urls.append(row[1])
-                self.titles.append(row[2])
+                self.documents.append(Document(title=row[2], url=row[1]))
 
-    def build_from_tokenized_file(
-        self,
-        file_path: str,
-        document_limit: int | None,
-    ):
-        with open(file_path, "r", encoding="utf-8") as file:
-            for document_idx, line in tqdm(enumerate(file), total=document_limit):
-                if document_limit and document_idx >= document_limit:
-                    break
-                record = json.loads(line)
-                for token_pos, title_token in enumerate(record["title"]):
-                    self._add_token(
-                        token=title_token,
-                        document_idx=document_idx,
-                        token_position=token_pos,
-                        document_field=DocumentField.TITLE,
-                    )
-                for token_pos, body_token in enumerate(record["body"]):
-                    self._add_token(
-                        token=body_token,
-                        document_idx=document_idx,
-                        token_position=token_pos,
-                        document_field=DocumentField.BODY,
-                    )
-                self.urls.append(record["url"])
-                self.titles.append(record["title"])
 
     def _add_token(
         self,

@@ -1,9 +1,10 @@
-#include <CLucene.h>
-#include <libstemmer.h>
 #include <fstream>
-#include <vector>
-#include <string>
 #include <iostream>
+#include <libstemmer.h>
+#include <string>
+#include <vector>
+
+#include <CLucene.h>
 
 using namespace std;
 using namespace lucene::util;

@@ -3,7 +3,7 @@ from typing import NewType, Self
 
 from search_engine.inverted_index import DocumentField, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
-from search_engine.tokenization import tokenize_with_lemmas
+from search_engine.tokenization import tokenize
 
 DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
@@ -27,7 +27,7 @@ class DocumentSet:
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
-        tokens = tokenize_with_lemmas(text)
+        tokens = tokenize(text)
         if len(tokens) == 1:
             token = tokens[0]
             token_idx = inverted_index.token_idxs.get(token, -1)

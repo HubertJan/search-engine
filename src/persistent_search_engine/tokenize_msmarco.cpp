@@ -1,12 +1,13 @@
-#include <string>
-#include <vector>
+#include <chrono>
 #include <fstream>
-#include <sstream>
 #include <iomanip>
 #include <iostream>
-#include <chrono>
-#include "tokenizer.cpp"
+#include <sstream>
+#include <string>
+#include <vector>
+
 #include "inverted_index.cpp"
+#include "tokenizer.cpp"
 
 using namespace std;
 using namespace std::chrono;

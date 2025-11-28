@@ -34,11 +34,10 @@ def search():
             table = Table("Document ID", "Title", "URL")
             for i in range(min(10, len(result))):
                 doc_idx = list(result.keys())[i]
-                print(doc_idx)
                 table.add_row(
                     str(doc_idx),
-                    inverted_index.titles[doc_idx],
-                    inverted_index.urls[doc_idx],
+                    inverted_index.documents[doc_idx].title,
+                    inverted_index.documents[doc_idx].url,
                 )
             console.print(table)
         else:
