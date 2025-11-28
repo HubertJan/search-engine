@@ -1,16 +1,14 @@
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import Self
 
 from search_engine.tokenization import DocumentField, iter_tokenized_docs
 
-FILENAME = "/sc/home/julian.berg/search-engine/msmarco-docs-tokenized.jsonl"
-NUM_ARTICLES = 100000
 
-
+@dataclass
 class Document:
-    def __init__(self, title: str, url: str):
-        self.title = title
-        self.url = url
+    title: str
+    url: str
 
 
 class InvertedIndex:
