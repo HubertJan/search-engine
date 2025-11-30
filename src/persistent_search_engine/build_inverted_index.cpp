@@ -62,8 +62,8 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         inverted_index.register_document(doc_id, url, title, body);
         
         token_position = 0;
-        vector<string> title_tokens = tokenizer.tokenize(title);
-        for (string title_token : title_tokens) {
+        vector<pair<string, string>> title_tokens = tokenizer.tokenize(title);
+        for (pair<string, string> title_token : title_tokens) {
             inverted_index.add_token(
                 title_token,
                 document_idx,
@@ -73,9 +73,8 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         };
         
         token_position = 0;
-
-        vector<string> body_tokens = tokenizer.tokenize(body);
-        for (string body_token : body_tokens) {
+        vector<pair<string, string>> body_tokens = tokenizer.tokenize(body);
+        for (pair<string, string> body_token : body_tokens) {
             inverted_index.add_token(
                 body_token,
                 document_idx,

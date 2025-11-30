@@ -212,6 +212,6 @@ __marimo__/
 # Search Engine Data
 msmarco-docs.tsv
 msmarco-docs.tsv.gz
-msmarco-docs-tokenized.jsonl
-index_small/
-index_testing/
+msmarco-docs-100k.tsv
+
+index_**

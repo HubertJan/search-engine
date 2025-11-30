@@ -10,84 +10,64 @@
 
 using namespace std;
 using namespace lucene::util;
-using namespace lucene::util;
-using namespace lucene::analysis;
 using namespace lucene::analysis;
 using namespace lucene::analysis::standard;
 
-
 class SETokenizer {
-    public:
-        sb_stemmer* stemmer;
-        StandardAnalyzer analyzer;
-        
-        SETokenizer() {
-            this->stemmer = sb_stemmer_new("english", NULL);
-        };
-        
-        ~SETokenizer() {
-            sb_stemmer_delete(this->stemmer);
-        }
-        
-        vector<string> tokenize(const string& text) {
-            vector<string> tokens;
-            tokens.reserve(32);
+public:
+    sb_stemmer* stemmer;
+    StandardAnalyzer analyzer;
 
-            std::wstring wtext;
-            wtext.reserve(text.size());
-            for (unsigned char c : text)
-                wtext.push_back((wchar_t)c);
-            StringReader reader(wtext.c_str(), (int32_t)wtext.size());
+    SETokenizer() {
+        this->stemmer = sb_stemmer_new("english", NULL);
+    };
 
-            TokenStream* tokenStream =
-                analyzer.reusableTokenStream(NULL, &reader);
+    ~SETokenizer() {
+        sb_stemmer_delete(this->stemmer);
+    }
 
-            tokenStream->reset();   // reset before reuse
+    vector<pair<string, string>> tokenize(const string& text) {
+        vector<pair<string, string>> tokens;
+        tokens.reserve(32);
 
-            // Temporary buffer reused for each token
-            std::string tmp;
+        wstring wtext;
+        wtext.reserve(text.size());
+        for (unsigned char c : text)
+            wtext.push_back((wchar_t)c);
 
-            Token token;
-            while (tokenStream->next(&token)) {
-                const TCHAR* tbuf = token.termBuffer();
-                size_t tlen       = token.termLength();
+        StringReader reader(wtext.c_str(), (int32_t)wtext.size());
+        TokenStream* tokenStream = analyzer.reusableTokenStream(NULL, &reader);
 
-                // Convert UTF-16 (TCHAR*) → UTF-8 string
-                std::wstring wtoken(tbuf, tlen);
-                std::string utf8token;
+        tokenStream->reset(); // reset before reuse
+        Token token;
 
-                // Simple conversion for ASCII-only input:
-                
+        while (tokenStream->next(&token)) {
+            const TCHAR* tbuf = token.termBuffer();
+            size_t tlen = token.termLength();
 
-                std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> convert;
-                utf8token = convert.to_bytes(wtoken);
+            wstring wtoken(tbuf, tlen);
+            wstring_convert<codecvt_utf8_utf16<wchar_t>> convert;
+            string utf8token = convert.to_bytes(wtoken);
 
-                // Now stem
-                const sb_symbol* stem = sb_stemmer_stem(
-                    stemmer,
-                    reinterpret_cast<const sb_symbol*>(utf8token.data()),
-                    utf8token.size());
+            string original = text.substr(token.startOffset(),
+                                        token.endOffset() - token.startOffset());
 
-                if (stem)
-                    tokens.emplace_back(reinterpret_cast<const char*>(stem));
-                else
-                    tokens.emplace_back(utf8token);
-            }
+            string stemmed;
+            const sb_symbol* stem = sb_stemmer_stem(
+                stemmer,
+                reinterpret_cast<const sb_symbol*>(utf8token.data()),
+                utf8token.size()
+            );
 
-            tokenStream->close(); // this is all you need
+            if (stem)
+                stemmed = reinterpret_cast<const char*>(stem);
+            else
+                stemmed = utf8token;
 
-            return tokens;
+            tokens.emplace_back(original, stemmed);
         }
 
-
-
-
-    private:
-        static basic_string<TCHAR> to_wstring(const string& s) {
-            return basic_string<TCHAR>(s.begin(), s.end());
-        }
-
-        static inline string to_utf8(const TCHAR* t, size_t len) {
-            return string(t, t + len);
-        }
+        tokenStream->close();
+        return tokens;
+    }
 };

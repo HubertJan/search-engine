@@ -6,6 +6,7 @@ from rich.table import Table
 from search_engine import search as search_engine
 from search_engine.persistent_inverted_index import InvertedIndex
 from search_engine.query_parser import parse_query
+from search_engine.snippeter import Snippeter
 
 app = typer.Typer()
 
@@ -17,6 +18,7 @@ def search():
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
         query = parse_query(text_query)
+        snippeter = Snippeter(query)
 
         try:
             result = search_engine.search(
@@ -29,14 +31,15 @@ def search():
 
         console.print(f"[yellow]Found {len(result)} documents:[/yellow]")
         if result:
-            table = Table("Document ID", "Title", "URL")
+            table = Table("Document ID", "Title", "URL", "Snippet")
             for i in range(min(10, len(result))):
                 doc_idx = list(result.keys())[i]
                 doc = inverted_index.get_document(doc_idx)
                 table.add_row(
                     doc.id,
-                    doc.title,
-                    doc.url
+                    snippeter.get_highlighted_title(doc),
+                    doc.url,
+                    ""
                 )
             console.print(table)
         else:
