@@ -206,10 +206,12 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
+# MacOS file system files
+**.DS_Store
+
+# Search Engine Data
 msmarco-docs.tsv
 msmarco-docs.tsv.gz
 msmarco-docs-tokenized.jsonl
-
-
-# MacOS file system files
-**.DS_Store
+index_small/
+index_testing/
