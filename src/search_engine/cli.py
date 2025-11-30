@@ -4,7 +4,7 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from search_engine import search as search_engine
-from search_engine.inverted_index import InvertedIndex
+from search_engine.persistent_inverted_index import InvertedIndex
 from search_engine.query_parser import parse_query
 
 app = typer.Typer()
@@ -12,9 +12,7 @@ app = typer.Typer()
 
 @app.command()
 def search():
-    inverted_index = InvertedIndex.from_file(
-        file_path="testing.tsv",
-    )
+    inverted_index = InvertedIndex.from_directory("index_small")
     console = Console()
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
@@ -34,10 +32,11 @@ def search():
             table = Table("Document ID", "Title", "URL")
             for i in range(min(10, len(result))):
                 doc_idx = list(result.keys())[i]
+                doc = inverted_index.get_document(doc_idx)
                 table.add_row(
-                    str(doc_idx),
-                    inverted_index.documents[doc_idx].title,
-                    inverted_index.documents[doc_idx].url,
+                    doc.id,
+                    doc.title,
+                    doc.url
                 )
             console.print(table)
         else:

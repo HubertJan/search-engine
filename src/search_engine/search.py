@@ -1,7 +1,8 @@
 from collections import defaultdict
+from dataclasses import dataclass, field
 from typing import NewType, Self
 
-from search_engine.inverted_index import DocumentField, InvertedIndex
+from search_engine.inverted_index import Document, DocumentField, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
 from search_engine.tokenization import tokenize
 
@@ -9,6 +10,11 @@ DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
 BodyPosition = NewType("BodyPosition", int)
 Token = NewType("Token", str)
+
+@dataclass
+class TokenPostings:
+    title_postings: dict[str, list[Document]] = field(default_factory=dict)
+    body_postings: dict[str, list[Document]] = field(default_factory=dict)
 
 
 class DocumentSet:
@@ -30,12 +36,10 @@ class DocumentSet:
         tokens = tokenize(text)
         if len(tokens) == 1:
             token = tokens[0]
-            token_idx = inverted_index.token_idxs.get(token, -1)
-            if token_idx == -1:
+            if token not in inverted_index.tokens:
                 return cls()
             postings = defaultdict(lambda: ([], []))
-            title_postings = inverted_index.title_postings[token_idx]
-            body_postings = inverted_index.body_postings[token_idx]
+            title_postings, body_postings = inverted_index.get_postings(token)
             for doc_idx, positions in title_postings.items():
                 for pos in positions:
                     postings[doc_idx][DocumentField.TITLE.to_int()].append(pos)
@@ -44,32 +48,37 @@ class DocumentSet:
                     postings[doc_idx][DocumentField.BODY.to_int()].append(pos)
             return cls(documents=postings)
         else:
-            token_idxs = [inverted_index.token_idxs.get(token, -1) for token in tokens]
-            if any(token_idx == -1 for token_idx in token_idxs):
+            if any(token not in inverted_index.tokens for token in tokens):
                 return cls()
-
+            
+            posting_cache = TokenPostings()
+            for token in tokens:
+                title_postings, body_postings = inverted_index.get_postings(token)
+                posting_cache.title_postings[token] = title_postings
+                posting_cache.body_postings[token] = body_postings
+            
             doc_idxs = {
                 doc
-                for token_idx in token_idxs
+                for token in tokens
                 for doc in (
-                    inverted_index.body_postings[token_idx]
-                    + inverted_index.title_postings[token_idx]
+                    posting_cache.body_postings[token]
+                    + posting_cache.title_postings[token]
                 )
             }
             postings = defaultdict(lambda: ([], []))
             for doc_idx in doc_idxs:
                 for field, doc_postings in [
-                    (DocumentField.BODY, inverted_index.body_postings),
-                    (DocumentField.TITLE, inverted_index.title_postings),
+                    (DocumentField.BODY, posting_cache.body_postings),
+                    (DocumentField.TITLE, posting_cache.title_postings),
                 ]:
-                    token_idx_positions = len(token_idxs) * [0]
+                    token_positions = len(tokens) * [0]
                     while True:
                         token_doc_positions = [
-                            doc_postings[token_idx][doc_idx][position]
-                            if position < len(doc_postings[token_idx][doc_idx])
+                            doc_postings[token][doc_idx][position]
+                            if position < len(doc_postings[token][doc_idx])
                             else -1
-                            for (token_idx, position) in zip(
-                                token_idxs, token_idx_positions
+                            for (token, position) in zip(
+                                tokens, token_positions
                             )
                         ]
                         if -1 in token_doc_positions:
@@ -79,15 +88,15 @@ class DocumentSet:
                             token_doc_positions[i] + 1 == token_doc_positions[i + 1]
                             for i in range(len(token_doc_positions) - 1)
                         ):
-                            for token_idx, position in zip(
-                                token_idxs, token_doc_positions
+                            for token, position in zip(
+                                tokens, token_doc_positions
                             ):
                                 assert position != -1
                                 postings[doc_idx][field.to_int()].append(position)
                         min_position_token_idx = token_doc_positions.index(
                             min(token_doc_positions)
                         )
-                        token_idx_positions[min_position_token_idx] += 1
+                        token_positions[min_position_token_idx] += 1
             return cls(documents=postings)
 
     def intersect(self, other: Self) -> Self:

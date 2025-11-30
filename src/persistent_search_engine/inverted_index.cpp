@@ -1,18 +1,16 @@
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 using namespace std;
+using std::filesystem::path;
 
-enum class DocumentField {
-    TITLE,
-    BODY
-};
+enum class DocumentField { TITLE, BODY };
 
 struct TokenMeta {
     uint64_t offset;
@@ -20,99 +18,123 @@ struct TokenMeta {
 };
 
 struct Document {
-    string title;
+    string id;
     string url;
+    string title;
+    string body;
 
-    Document(const string& title, const string& url)
-        : title(title), url(url) {}
+    Document(const string& id, const string& url, const string& title, const string& body)
+        : id(id), url(url), title(title), body(body) {}
 };
 
 class InvertedIndex {
-    private:
-        unordered_map<string, int> token_idxs;
-        vector<unordered_map<int, vector<int>>> title_postings;
-        vector<unordered_map<int, vector<int>>> body_postings;
-        vector<Document> documents;
+private:
+    unordered_map<string, int> token_idxs;
+    vector<unordered_map<int, vector<int>>> title_postings;
+    vector<unordered_map<int, vector<int>>> body_postings;
+    vector<Document> documents;
 
-    public:
-        InvertedIndex() {
-            this->token_idxs = unordered_map<string, int>();
-            this->title_postings = vector<unordered_map<int, vector<int>>>();
-            this->body_postings = vector<unordered_map<int, vector<int>>>();
-            this->documents = vector<Document>();
+    void write_posting_list(ofstream& postings, const unordered_map<int, vector<int>>& pl) {
+        int32_t size = static_cast<int32_t>(pl.size());
+        postings.write((char*)&size, sizeof(size));
+
+        for (const auto& entry : pl) {
+            int32_t docid = entry.first;
+            const auto& positions = entry.second;
+            int32_t count = static_cast<int32_t>(positions.size());
+
+            postings.write((char*)&docid, sizeof(docid));
+            postings.write((char*)&count, sizeof(count));
+            postings.write((char*)positions.data(), count * sizeof(int32_t));
+        }
+    }
+
+    void write_string(ofstream& out, const string& s) {
+        uint32_t len = static_cast<uint32_t>(s.size());
+        out.write((char*)&len, sizeof(len));
+        if (len) out.write(s.data(), len);
+    }
+
+public:
+    void add_token(const string& token, int doc_idx, int token_position, DocumentField field) {
+        auto it = token_idxs.find(token);
+        int token_idx;
+
+        if (it == token_idxs.end()) {
+            token_idx = token_idxs.size();
+            token_idxs[token] = token_idx;
+            title_postings.emplace_back();
+            body_postings.emplace_back();
+        } else {
+            token_idx = it->second;
         }
 
-        void add_token(const string& token, int doc_idx, int token_position, DocumentField field) {
-            int token_idx;
-            auto it = token_idxs.find(token);
-            if (it == token_idxs.end()) {
-                token_idx = token_idxs.size();
-                token_idxs[token] = token_idx;
+        auto& target = (field == DocumentField::TITLE) ? title_postings[token_idx]
+                                                       : body_postings[token_idx];
+        target[doc_idx].push_back(token_position);
+    }
 
-                title_postings.emplace_back();
-                body_postings.emplace_back();
-            } else {
-                token_idx = it->second;
-            }
+    void register_document(const string& id, const string& url, const string& title, const string& body) {
+        documents.emplace_back(id, url, title, body);
+    }
 
-            body_postings[token_idx][doc_idx].push_back(token_position);
+    void persist_to_disk(string index_dir) {
+        path base = index_dir;
+        std::filesystem::create_directories(base);
 
-            if (field == DocumentField::TITLE) {
-                title_postings[token_idx][doc_idx].push_back(token_position);
-            } else {
-                body_postings[token_idx][doc_idx].push_back(token_position);
-            }
+        unordered_map<string, TokenMeta> dictionary;
+
+        ofstream postings(base / "postings.bin", ios::binary);
+        for (const auto& p : token_idxs) {
+            uint64_t start = postings.tellp();
+
+            const int idx = p.second;
+            write_posting_list(postings, title_postings[idx]);
+            write_posting_list(postings, body_postings[idx]);
+
+            uint64_t end = postings.tellp();
+            dictionary[p.first] = {start, end - start};
         }
+        postings.close();
 
-        void register_document(int document_idx, const string& title, const string& url) {
-            this->documents.push_back(Document(title, url));
+        ofstream dict_out(base / "tokens.idx", ios::binary);
+        uint32_t N = dictionary.size();
+        dict_out.write((char*)&N, sizeof(N));
+
+        for (const auto& p : dictionary) {
+            const string& token = p.first;
+            const auto& meta = p.second;
+
+            uint16_t len = token.size();
+            dict_out.write((char*)&len, sizeof(len));
+            dict_out.write(token.data(), len);
+            dict_out.write((char*)&meta.offset, sizeof(meta.offset));
+            dict_out.write((char*)&meta.length, sizeof(meta.length));
         }
+        dict_out.close();
 
-        void persist_to_disk() {
-            unordered_map<string, TokenMeta> dictionary;
-            ofstream postings("postings.bin", ios::binary);
+        ofstream docs(base / "documents.bin", ios::binary);
+        vector<pair<uint64_t, uint64_t>> doc_offsets;
+        for (const auto& doc : documents) {
+            uint64_t start = docs.tellp();
 
-            for (auto &p : token_idxs) {
-                string token = p.first;
-                int idx = p.second;
+            write_string(docs, doc.id);
+            write_string(docs, doc.url);
+            write_string(docs, doc.title);
+            write_string(docs, doc.body);
 
-                uint64_t start = postings.tellp();
-
-                // Write title postings
-                auto &tp = title_postings[idx];
-                int32_t tp_size = tp.size();
-                postings.write((char*)&tp_size, sizeof(tp_size));
-
-                for (auto &entry : tp) {
-                    int32_t docid = entry.first;
-                    auto &pos = entry.second;
-                    int32_t count = pos.size();
-
-                    postings.write((char*)&docid, sizeof(docid));
-                    postings.write((char*)&count, sizeof(count));
-                    postings.write((char*)pos.data(), count * sizeof(int32_t));
-                }
-
-                // Write body postings
-                auto &bp = body_postings[idx];
-                int32_t bp_size = bp.size();
-                postings.write((char*)&bp_size, sizeof(bp_size));
-
-                for (auto &entry : bp) {
-                    int32_t docid = entry.first;
-                    auto &pos = entry.second;
-                    int32_t count = pos.size();
-
-                    postings.write((char*)&docid, sizeof(docid));
-                    postings.write((char*)&count, sizeof(count));
-                    postings.write((char*)pos.data(), count * sizeof(int32_t));
-                }
-
-                uint64_t end = postings.tellp();
-
-                dictionary[token] = {start, end - start};
-            }
-
-            postings.close();
+            uint64_t end = docs.tellp();
+            doc_offsets.emplace_back(start, end - start);
         }
+        docs.close();
+
+        ofstream docsidx(base / "documents.idx", ios::binary);
+        uint32_t D = doc_offsets.size();
+        docsidx.write((char*)&D, sizeof(D));
+        for (const auto& p : doc_offsets) {
+            docsidx.write((char*)&p.first, sizeof(p.first));
+            docsidx.write((char*)&p.second, sizeof(p.second));
+        }
+        docsidx.close();
+    }
 };

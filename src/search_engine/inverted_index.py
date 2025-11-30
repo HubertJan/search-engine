@@ -7,19 +7,23 @@ from search_engine.tokenization import DocumentField, iter_tokenized_docs
 
 @dataclass
 class Document:
-    title: str
+    id: str
     url: str
+    title: str
+    body: str
 
 
 class InvertedIndex:
-    def __init__(
-        self,
-    ):
-        self.token_idxs: dict[str, int] = {}
-        self.title_postings: list[dict[int, list[int]]] = []
-        self.body_postings: list[dict[int, list[int]]] = []
+    def __init__(self):
+        self.tokens: set[str] = set()
+        self.title_postings: dict[str, dict[int, list[int]]] = {}
+        self.body_postings: dict[str, dict[int, list[int]]] = {}
         self.documents: list[Document] = []
 
+    def get_postings(self, token: str) -> dict[int, list[int]]:
+        title_post = self.title_postings.get(token, {})
+        body_post = self.body_postings.get(token, {})
+        return title_post, body_post
 
     @classmethod
     def from_file(
@@ -63,14 +67,13 @@ class InvertedIndex:
         token_position: int,
         document_field: DocumentField,
     ) -> None:
-        token_idx = self.token_idxs.get(token)
-        if token_idx is None:
-            token_idx = len(self.token_idxs)
-            self.token_idxs[token] = token_idx
-            self.title_postings.append(defaultdict(list))
-            self.body_postings.append(defaultdict(list))
+        self.tokens.add(token)
+        if document_field == DocumentField.TITLE and token not in self.title_postings:
+            self.title_postings[token] = defaultdict(list)
+        if document_field == DocumentField.BODY and token not in self.body_postings:
+            self.body_postings[token] = defaultdict(list)
 
         if document_field == DocumentField.TITLE:
-            self.title_postings[token_idx][document_idx].append(token_position)
+            self.title_postings[token][document_idx].append(token_position)
         else:
-            self.body_postings[token_idx][document_idx].append(token_position)
+            self.body_postings[token][document_idx].append(token_position)

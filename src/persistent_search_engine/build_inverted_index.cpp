@@ -59,7 +59,7 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         getline(ss, title, '\t');
         getline(ss, body, '\t');
         
-        inverted_index.register_document(document_idx, title, url);
+        inverted_index.register_document(doc_id, url, title, body);
         
         token_position = 0;
         vector<string> title_tokens = tokenizer.tokenize(title);
@@ -73,6 +73,7 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         };
         
         token_position = 0;
+
         vector<string> body_tokens = tokenizer.tokenize(body);
         for (string body_token : body_tokens) {
             inverted_index.add_token(
@@ -124,8 +125,8 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
 
 
 int main(int argc, char* argv[]) {
-    if (argc < 2) {
-        cerr << "Usage: " << argv[0] << " <filename>\n";
+    if (argc < 3) {
+        cerr << "Usage: " << argv[0] << " <filename> <index directory> " << "\n";
         return 1;
     }
     string filename = argv[1];
@@ -153,7 +154,7 @@ int main(int argc, char* argv[]) {
 
     file.close();
 
-    inverted_index.persist_to_disk();
+    inverted_index.persist_to_disk(argv[2]);
 
     return 0;
 }

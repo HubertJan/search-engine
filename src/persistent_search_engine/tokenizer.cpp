@@ -3,6 +3,8 @@
 #include <libstemmer.h>
 #include <string>
 #include <vector>
+#include <locale>
+#include <codecvt>
 
 #include <CLucene.h>
 
@@ -47,24 +49,29 @@ class SETokenizer {
 
             Token token;
             while (tokenStream->next(&token)) {
-                const char* buf =
-                    reinterpret_cast<const char*>(token.termBuffer());
-                const size_t len = token.termLength();
+                const TCHAR* tbuf = token.termBuffer();
+                size_t tlen       = token.termLength();
 
-                tmp.assign(buf, len);
+                // Convert UTF-16 (TCHAR*) → UTF-8 string
+                std::wstring wtoken(tbuf, tlen);
+                std::string utf8token;
 
-                // --- Stem using libstemmer ---
+                // Simple conversion for ASCII-only input:
+                
+
+                std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> convert;
+                utf8token = convert.to_bytes(wtoken);
+
+                // Now stem
                 const sb_symbol* stem = sb_stemmer_stem(
                     stemmer,
-                    reinterpret_cast<const sb_symbol*>(tmp.data()),
-                    tmp.size()
-                );
+                    reinterpret_cast<const sb_symbol*>(utf8token.data()),
+                    utf8token.size());
 
-                if (stem) {
+                if (stem)
                     tokens.emplace_back(reinterpret_cast<const char*>(stem));
-                } else {
-                    tokens.emplace_back(tmp); // fallback
-                }
+                else
+                    tokens.emplace_back(utf8token);
             }
 
             tokenStream->close(); // this is all you need
