@@ -146,15 +146,20 @@ int main(int argc, char* argv[]) {
     auto tokenization_end_time = high_resolution_clock::now();
     double tokenization_total_time = duration_cast<duration<double>>(tokenization_end_time - tokenization_start_time).count();
 
-    auto total_time = counting_total_time + tokenization_total_time;
-
-    cout << "Total time taken: " << total_time << " s" << endl;
-    cout << "-> Counting:      " << counting_total_time << " s" << endl;
-    cout << "-> Tokenization:  " << tokenization_total_time << " s" << endl;
-
     file.close();
-
+    
+    cout << "Writing Index to Disk..." << endl;
+    auto saving_start_time = high_resolution_clock::now();
     inverted_index.persist_to_disk(argv[2]);
+    auto saving_end_time = high_resolution_clock::now();
+    double saving_total_time = duration_cast<duration<double>>(saving_end_time - saving_start_time).count();
+    
+    auto total_time = counting_total_time + tokenization_total_time + saving_total_time;
+
+    cout << "Total time taken:   " << total_time << " s" << endl;
+    cout << "-> Counting:        " << counting_total_time << " s" << endl;
+    cout << "-> Tokenization:    " << tokenization_total_time << " s" << endl;
+    cout << "-> Writing to Disk: " << saving_total_time << " s" << endl;
 
     return 0;
 }
