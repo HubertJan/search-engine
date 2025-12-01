@@ -211,6 +211,7 @@ __marimo__/
 
 # Search Engine Data
 msmarco-docs.tsv
+msmarco-docs-100k.tsv
 msmarco-docs.tsv.gz
 msmarco-docs-100k.tsv
 

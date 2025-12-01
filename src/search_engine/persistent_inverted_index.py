@@ -23,7 +23,14 @@ class InvertedIndex:
         self.mm_docs_idx = None
         self.mm_docs = None
 
+
         self._num_documents = 0
+
+
+    @property
+    def num_documents(self) -> int:
+        return self._num_documents
+
 
 
     @property
@@ -44,6 +51,7 @@ class InvertedIndex:
         f_postings = open(os.path.join(index_directory, "postings.bin"), "rb")
         self.mm_postings = mmap.mmap(f_postings.fileno(), 0, access=mmap.ACCESS_READ)
 
+        buf = mm_tokens
         buf = mm_tokens
         size = len(buf)
         off = 0
@@ -76,6 +84,8 @@ class InvertedIndex:
 
         f_docs_idx = open(os.path.join(index_directory, "documents.idx"), "rb")
         self.mm_docs_idx = mmap.mmap(f_docs_idx.fileno(), 0, access=mmap.ACCESS_READ)
+        f_docs_idx = open(os.path.join(index_directory, "documents.idx"), "rb")
+        self.mm_docs_idx = mmap.mmap(f_docs_idx.fileno(), 0, access=mmap.ACCESS_READ)
         buf_idx = self.mm_docs_idx
         size_idx = len(buf_idx)
         if size_idx < 4:
@@ -88,6 +98,8 @@ class InvertedIndex:
         if size_idx < expected_min:
             raise ValueError("documents.idx truncated")
 
+        f_docs = open(os.path.join(index_directory, "documents.bin"), "rb")
+        self.mm_docs = mmap.mmap(f_docs.fileno(), 0, access=mmap.ACCESS_READ)
         f_docs = open(os.path.join(index_directory, "documents.bin"), "rb")
         self.mm_docs = mmap.mmap(f_docs.fileno(), 0, access=mmap.ACCESS_READ)
 
@@ -132,6 +144,7 @@ class InvertedIndex:
 
 
     def get_document(self, doc_idx: int) -> Document:
+        if doc_idx < 0 or doc_idx >= self.num_documents:
         if doc_idx < 0 or doc_idx >= self.num_documents:
             raise IndexError("doc_idx out of range")
 

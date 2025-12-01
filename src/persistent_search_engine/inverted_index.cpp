@@ -99,8 +99,8 @@ public:
         }
     }
 
-    void register_document(const string& id, const string& url, const string& title, const string& body) {
-        documents.emplace_back(id, url, title, body);
+    void register_document(const string& id, const string& url, const string& title) {
+        documents.emplace_back(id, url, title);
     }
 
     void persist_to_disk(string index_dir) {
@@ -140,6 +140,7 @@ public:
 
         ofstream docs(base / "documents.bin", ios::binary);
         vector<pair<uint64_t, uint64_t>> doc_offsets;
+        for (auto& doc : documents) {
         for (auto& doc : documents) {
             uint64_t start = docs.tellp();
 

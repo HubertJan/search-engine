@@ -1,8 +1,12 @@
 #include <CLucene.h>
+#include <CLucene.h>
 #include <libstemmer.h>
 #include <fstream>
 #include <vector>
+#include <fstream>
+#include <vector>
 #include <string>
+#include <iostream>
 #include <iostream>
 #include <locale>
 #include <codecvt>
