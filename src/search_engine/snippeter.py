@@ -40,47 +40,36 @@ class Snippeter:
         return self.highlight_string(doc.title, doc.title_tokens)
 
     def get_highlighted_snippet(self, doc: Document):
-        return ""
-        window = self.get_snippet(doc.body, doc.body_tokens)
-        snippet = f"{window[1]}{window[0]}{window[2]}"
-        return self.highlight_string(snippet, doc.body_tokens)
+        window, snippet_offset = self.get_snippet(doc.body, doc.body_tokens)
+        snippet = self.highlight_string(window[0], doc.body_tokens, snippet_offset)
+        return f"{window[1]}{snippet}{window[2]}"
 
 
-    def get_snippet(self, body: str, target_tokens: dict[str, list[str]]) -> str:
-        windows = self.get_body_windows(body)
-        counts = []
-
-        search_words: list[str] = []
-        for search_phrase in self.tokenized_terms:
-            for stem in search_phrase:
-                forms = target_tokens.get(stem, [])
-                if stem not in forms:
-                    forms = forms + [stem]
-                search_words.extend(forms)
-
-        search_words = list(dict.fromkeys(search_words))
-
-        for window in windows:
-            counts.append(self.score_windows(window[0], search_words))
-
-        max_window_index = counts.index(max(counts, key=lambda x: (x[0], x[1], -x[2])))
-        return windows[max_window_index]
+    def get_snippet(self, body: str, target_tokens: list[str, int, int]) -> str:
+        windows, window_starts = self.get_body_windows(body)
+        search_terms = [term[0] for term in self.tokenized_terms]
+        body_phrases = [
+            body[target_token[1]:target_token[2]]
+            for target_token in target_tokens
+            if target_token[0] in search_terms
+        ]
+        rankings = [self.score_windows(window[0], body_phrases) for window in windows]
+        max_window_index = rankings.index(max(rankings, key=lambda x: (x[0], x[1], -x[2])))
+        return windows[max_window_index], window_starts[max_window_index]
 
 
     @staticmethod
-    def score_windows(window: str, tokens: list[str]):
+    def score_windows(window: str, phrases: list[str]):
         total = 0
         last_pos = -1
-        lw = window.lower()
 
-        for token in tokens:
-            if not token:
+        for phrase in phrases:
+            if not phrase:
                 continue
-            pat = r'\b' + re.escape(token.lower()) + r'\b'
-            matches = list(re.finditer(pat, lw))
-            if matches:
-                total += len(matches)
-                last_pos = max(last_pos, matches[-1].start())
+            total += window.count(phrase)
+            pos = window.rfind(phrase)
+            if pos > last_pos:
+                last_pos = pos
 
         return (len(window), total, last_pos)
 
@@ -105,20 +94,38 @@ class Snippeter:
                 windows.append((body[s:n], snippet_start, EndType.COMPLETE))
             snippet_start = EndType.INCOMPLETE
 
-        return windows
+        return windows, [s for s in starts]
 
 
-    def highlight_string(self, string: str, target_tokens: list[str, str]):
+    def highlight_string(self, string: str, target_tokens: list[str, int, int], offset: int = 0):
         highlight_tokens = set()
         for tokenized_term in self.tokenized_terms:
-            if len(tokenized_term) > 0:
+            if len(tokenized_term) == 1:
                 highlight_tokens.update({
-                    orig_word
-                    for stemmed_token, orig_word in target_tokens
+                    (word_start-offset, word_end-offset)
+                    for stemmed_token, word_start, word_end in target_tokens
                     if stemmed_token in tokenized_term
                 })
+            else:
+                term_len = len(tokenized_term)
+                target_len = len(target_tokens)
 
-        for orig_word in highlight_tokens:
-            string = string.replace(orig_word, f"[bold yellow]{orig_word}[/bold yellow]")
+                for i in range(target_len - term_len + 1):
+                    if [token[0] for token in target_tokens[i:i + term_len]] == tokenized_term:
+                        highlight_tokens.update({
+                            (word_start-offset, word_end-offset)
+                            for _, word_start, word_end in target_tokens[i:i + term_len]
+                        })
+
+        highlight_tokens = [
+            highlight_token
+            for highlight_token in highlight_tokens
+            if highlight_token[0] >= 0 and highlight_token[1] < 250 
+        ]
+
+
+        for start, end in sorted(highlight_tokens, key=lambda x: x[0], reverse=True):
+            string = string[:end] + "[/bold yellow]" + string[end:]
+            string = string[:start] + "[bold yellow]" + string[start:]
 
         return string

@@ -33,11 +33,32 @@ public:
         vector<TokenTriple> tokens;
         tokens.reserve(32);
 
-        // Convert input to TCHAR buffer (your original logic)
         std::basic_string<TCHAR> wtext;
-        wtext.reserve(text.size());
-        for (unsigned char c : text)
-            wtext.push_back((TCHAR)c);
+
+        // ==================
+        // THE FIX
+        // ==================
+        if (sizeof(TCHAR) == sizeof(char)) {
+            // TCHAR is char, assume CLucene is in UTF-8 mode.
+            // Just copy the string.
+            wtext = reinterpret_cast<const TCHAR*>(text.c_str());
+        } else {
+            // TCHAR is wchar_t. We MUST convert UTF-8 string to wstring correctly.
+            try {
+                std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> conv;
+                wtext = conv.from_bytes(text);
+            } catch (const std::range_error& e) {
+                // Handle a potentially invalid UTF-8 input string
+                std::cerr << "UTF-8 conversion error: " << e.what() << std::endl;
+                // You might want to return here or use a fallback
+                // For this example, we'll just use an empty string.
+                wtext = L""; 
+            }
+        }
+        // ==================
+        // END OF FIX
+        // ==================
+
 
         StringReader reader(wtext.c_str(), (int32_t)wtext.size());
         TokenStream* tokenStream = analyzer.reusableTokenStream(NULL, &reader);
@@ -45,8 +66,6 @@ public:
 
         Token token;
         while (tokenStream->next(&token)) {
-
-            // These are the offsets you want
             int start = token.startOffset();
             int end   = token.endOffset();
 
@@ -54,8 +73,7 @@ public:
             const TCHAR* tbuf = token.termBuffer();
             size_t tlen       = token.termLength();
             string utf8token  = tchar_to_utf8(tbuf, tlen);
-
-            // Stem the token
+            
             const sb_symbol* stem = sb_stemmer_stem(
                 stemmer,
                 reinterpret_cast<const sb_symbol*>(utf8token.data()),

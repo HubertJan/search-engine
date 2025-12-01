@@ -11,8 +11,8 @@ class Document:
     url: str
     title: str
     body: str
-    title_tokens: list[tuple[str, str]]
-    body_tokens: list[tuple[str, str]]
+    title_tokens: list[tuple[str, int, int]]
+    body_tokens: list[tuple[str, int, int]]
 
 
 class InvertedIndex:

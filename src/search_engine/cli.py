@@ -32,7 +32,7 @@ def search():
         console.print(f"[yellow]Found {len(result)} documents:[/yellow]")
         if result:
             table = Table("Document ID", "Title", "URL", "Snippet")
-            for i in range(min(10, len(result))):
+            for i in range(min(4, len(result))):
                 doc_idx = list(result.keys())[i]
                 doc = inverted_index.get_document(doc_idx)
                 table.add_row(
