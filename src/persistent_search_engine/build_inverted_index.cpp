@@ -59,7 +59,7 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         getline(ss, title, '\t');
         getline(ss, body, '\t');
         
-        inverted_index.register_document(doc_id, url, title, body);
+        inverted_index.register_document(doc_id, url, title);
         
         token_position = 0;
         vector<string> title_tokens = tokenizer.tokenize(title);

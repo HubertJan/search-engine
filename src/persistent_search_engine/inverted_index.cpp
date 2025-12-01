@@ -21,10 +21,9 @@ struct Document {
     string id;
     string url;
     string title;
-    string body;
 
-    Document(const string& id, const string& url, const string& title, const string& body)
-        : id(id), url(url), title(title), body(body) {}
+    Document(const string& id, const string& url, const string& title)
+        : id(id), url(url), title(title) {}
 };
 
 class InvertedIndex {
@@ -74,8 +73,8 @@ public:
         target[doc_idx].push_back(token_position);
     }
 
-    void register_document(const string& id, const string& url, const string& title, const string& body) {
-        documents.emplace_back(id, url, title, body);
+    void register_document(const string& id, const string& url, const string& title) {
+        documents.emplace_back(id, url, title);
     }
 
     void persist_to_disk(string index_dir) {
@@ -121,7 +120,6 @@ public:
             write_string(docs, doc.id);
             write_string(docs, doc.url);
             write_string(docs, doc.title);
-            write_string(docs, doc.body);
 
             uint64_t end = docs.tellp();
             doc_offsets.emplace_back(start, end - start);
