@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "types.h"
+
 using namespace std;
 using std::filesystem::path;
 
@@ -22,25 +24,27 @@ struct Document {
     string url;
     string title;
     string body;
-    vector<pair<string, string>> title_tokens;
-    vector<pair<string, string>> body_tokens;
+    vector<TokenTriple> title_tokens;
+    vector<TokenTriple> body_tokens;
 
     Document(const string& id, const string& url, const string& title, const string& body)
-        : id(id), url(url), title(title), body(body), title_tokens(vector<pair<string, string>>()), body_tokens(vector<pair<string, string>>()) {}
+        : id(id), url(url), title(title), body(body), title_tokens(vector<TokenTriple>()), body_tokens(vector<TokenTriple>()) {}
 };
 
-void write_string_vec(ofstream& out, const vector<pair<string, string>>& v) {
+
+void write_token_triples(ofstream& out, const vector<TokenTriple>& v) {
     uint32_t count = static_cast<uint32_t>(v.size());
-    out.write(reinterpret_cast<char*>(&count), sizeof(count));
+    out.write(reinterpret_cast<const char*>(&count), sizeof(count));
 
-    for (const auto& p : v) {
-        uint32_t len_orig = static_cast<uint32_t>(p.first.size());
-        out.write(reinterpret_cast<char*>(&len_orig), sizeof(len_orig));
-        if (len_orig) out.write(p.first.data(), len_orig);
+    for (const auto& t : v) {
+        uint32_t stem_len = static_cast<uint32_t>(t.stemmed.size());
+        out.write(reinterpret_cast<const char*>(&stem_len), sizeof(stem_len));
+        if (stem_len) out.write(t.stemmed.data(), stem_len);
 
-        uint32_t len_stem = static_cast<uint32_t>(p.second.size());
-        out.write(reinterpret_cast<char*>(&len_stem), sizeof(len_stem));
-        if (len_stem) out.write(p.second.data(), len_stem);
+        uint64_t start = t.start;
+        uint64_t end = t.end;
+        out.write(reinterpret_cast<const char*>(&start), sizeof(start));
+        out.write(reinterpret_cast<const char*>(&end), sizeof(end));
     }
 }
 
@@ -73,13 +77,13 @@ private:
     }
 
 public:
-    void add_token(const pair<string, string>& token, int doc_idx, int token_position, DocumentField field) {
-        auto it = token_idxs.find(token.second);
+    void add_token(const TokenTriple& token, int doc_idx, int token_position, DocumentField field) {
+        auto it = token_idxs.find(token.stemmed);
         int token_idx;
 
         if (it == token_idxs.end()) {
             token_idx = token_idxs.size();
-            token_idxs[token.second] = token_idx;
+            token_idxs[token.stemmed] = token_idx;
             title_postings.emplace_back();
             body_postings.emplace_back();
         } else {
@@ -143,8 +147,8 @@ public:
             write_string(docs, doc.url);
             write_string(docs, doc.title);
             write_string(docs, doc.body);
-            write_string_vec(docs, doc.title_tokens);
-            write_string_vec(docs, doc.body_tokens);
+            write_token_triples(docs, doc.title_tokens);
+            write_token_triples(docs, doc.body_tokens);
 
             uint64_t end = docs.tellp();
             doc_offsets.emplace_back(start, end - start);

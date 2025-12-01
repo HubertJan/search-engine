@@ -40,6 +40,7 @@ class Snippeter:
         return self.highlight_string(doc.title, doc.title_tokens)
 
     def get_highlighted_snippet(self, doc: Document):
+        return ""
         window = self.get_snippet(doc.body, doc.body_tokens)
         snippet = f"{window[1]}{window[0]}{window[2]}"
         return self.highlight_string(snippet, doc.body_tokens)
@@ -107,40 +108,17 @@ class Snippeter:
         return windows
 
 
-    def highlight_string(self, title: str, target_tokens: dict[str, list[str]]):
-        for search_token in self.tokenized_terms:
-            if len(search_token) > 1:
-                groups = [
-                    '(?:' + '|'.join(map(re.escape, target_tokens.get(tok, [tok]))) + ')'
-                    for tok in search_token
-                ]
+    def highlight_string(self, string: str, target_tokens: list[str, str]):
+        highlight_tokens = set()
+        for tokenized_term in self.tokenized_terms:
+            if len(tokenized_term) > 0:
+                highlight_tokens.update({
+                    orig_word
+                    for stemmed_token, orig_word in target_tokens
+                    if stemmed_token in tokenized_term
+                })
 
-                pattern = r'\b' + r'.{0,5}'.join(groups) + r'\b'
-                title = re.sub(
-                    pattern,
-                    lambda m: f"[bold yellow]{m.group(0)}[/bold yellow]",
-                    title,
-                    flags=re.IGNORECASE
-                )
-                continue
+        for orig_word in highlight_tokens:
+            string = string.replace(orig_word, f"[bold yellow]{orig_word}[/bold yellow]")
 
-            token = search_token[0]
-            if token in target_tokens:
-                parts = re.split(
-                    r'(\[bold yellow\].*?\[/bold yellow\])',
-                    title,
-                    flags=re.IGNORECASE
-                )
-                for i, part in enumerate(parts):
-                    if part.startswith('[bold yellow]'):
-                        continue
-                    for orig in target_tokens[token]:
-                        parts[i] = re.sub(
-                            r'\b' + re.escape(orig) + r'\b',
-                            lambda m: f"[bold yellow]{m.group(0)}[/bold yellow]",
-                            parts[i],
-                            flags=re.IGNORECASE
-                        )
-                title = ''.join(parts)
-
-        return title
+        return string

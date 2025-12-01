@@ -11,10 +11,8 @@ class Document:
     url: str
     title: str
     body: str
-    title_stems: list[str]
-    body_stems: list[str]
-    title_tokens: dict[str, list[str]]
-    body_tokens: dict[str, list[str]]
+    title_tokens: list[tuple[str, str]]
+    body_tokens: list[tuple[str, str]]
 
 
 class InvertedIndex:
@@ -44,7 +42,6 @@ class InvertedIndex:
 
 
     def load_from_directory(self, index_directory: str):
-        print(os.path.join(index_directory, "tokens.idx"))
         f_tokens = open(os.path.join(index_directory, "tokens.idx"), "rb")
         mm_tokens = mmap.mmap(f_tokens.fileno(), 0, access=mmap.ACCESS_READ)
         f_postings = open(os.path.join(index_directory, "postings.bin"), "rb")
@@ -102,10 +99,8 @@ class InvertedIndex:
         if token not in self.tokens:
             return {"title": {}, "body": {}}
 
-        offset, length = self.tokens[token]
+        offset, _ = self.tokens[token]
         buf = self.mm_postings
-
-        end = offset + length
         pos = offset
 
         def read_int32():
@@ -146,10 +141,10 @@ class InvertedIndex:
         entry_offset = 4 + doc_idx * 16
         off, length = struct.unpack_from("<QQ", self.mm_docs_idx, entry_offset)
 
-        buf = memoryview(self.mm_docs)[off : off + length]
+        buf = memoryview(self.mm_docs)[off:off+length]
         pos = 0
 
-        def read_string():
+        def read_string() -> str:
             nonlocal pos
             if pos + 4 > len(buf):
                 raise ValueError("documents.bin truncated before string length")
@@ -158,64 +153,52 @@ class InvertedIndex:
             if length_s:
                 if pos + length_s > len(buf):
                     raise ValueError("documents.bin truncated in string data")
-                s = buf[pos:pos + length_s].tobytes().decode("utf-8")
+                s = buf[pos:pos+length_s].tobytes().decode("utf-8")
                 pos += length_s
                 return s
-            else:
-                return ""
+            return ""
 
-
-        def read_token_pair_dict() -> dict[str, list[str]]:
+        def read_token_triples() -> list[str, int, int]:
             nonlocal pos
             if pos + 4 > len(buf):
-                raise ValueError("documents.bin truncated before vector length")
+                raise ValueError("documents.bin truncated before token count")
             (count,) = struct.unpack_from("<I", buf, pos)
             pos += 4
 
-            result_dict: dict[str, list[str]] = {}
-            stemmed_tokens: list[str] = []
-
+            tokens = []
             for _ in range(count):
                 if pos + 4 > len(buf):
-                    raise ValueError("documents.bin truncated before orig length")
-                (len_orig,) = struct.unpack_from("<I", buf, pos)
-                pos += 4
-                if pos + len_orig > len(buf):
-                    raise ValueError("documents.bin truncated in orig bytes")
-
-                orig = buf[pos:pos + len_orig].tobytes().decode("utf-8", errors="replace") if len_orig else ""
-                pos += len_orig
-
-                if pos + 4 > len(buf):
                     raise ValueError("documents.bin truncated before stem length")
-                (len_stem,) = struct.unpack_from("<I", buf, pos)
+                (stem_len,) = struct.unpack_from("<I", buf, pos)
                 pos += 4
-                if pos + len_stem > len(buf):
+
+                if pos + stem_len > len(buf):
                     raise ValueError("documents.bin truncated in stem bytes")
+                stem = buf[pos:pos+stem_len].tobytes().decode("utf-8") if stem_len else ""
+                pos += stem_len
 
-                stem = buf[pos:pos + len_stem].tobytes().decode("utf-8") if len_stem else ""
-                pos += len_stem
+                if pos + 16 > len(buf):
+                    raise ValueError("documents.bin truncated before token offsets")
+                start, end = struct.unpack_from("<QQ", buf, pos)
+                pos += 16
 
-                result_dict.setdefault(stem, []).append(orig)
-                stemmed_tokens.append(stem)
+                tokens.append((stem, start, end))
 
-            return stemmed_tokens, result_dict
+            return tokens
 
         doc_id = read_string()
         url = read_string()
         title = read_string()
         body = read_string()
 
-        title_stems, title_tokens = read_token_pair_dict()
-        body_stems, body_tokens = read_token_pair_dict()
+        title_tokens = read_token_triples()
+        body_tokens = read_token_triples()
 
         return Document(
             id=doc_id,
             url=url,
             title=title,
             body=body,
-            title_stems=title_stems,
-            body_stems=body_stems,
             title_tokens=title_tokens,
             body_tokens=body_tokens
         )

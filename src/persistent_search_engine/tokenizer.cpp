@@ -7,10 +7,14 @@
 #include <locale>
 #include <codecvt>
 
+#include "types.h"
+
 using namespace std;
 using namespace lucene::util;
 using namespace lucene::analysis;
 using namespace lucene::analysis::standard;
+
+
 
 class SETokenizer {
 public:
@@ -25,48 +29,44 @@ public:
         sb_stemmer_delete(this->stemmer);
     }
 
-    vector<pair<string, string>> tokenize(const string& text) {
-        vector<pair<string, string>> tokens;
+    vector<TokenTriple> tokenize(const string& text) {
+        vector<TokenTriple> tokens;
         tokens.reserve(32);
 
+        // Convert input to TCHAR buffer (your original logic)
         std::basic_string<TCHAR> wtext;
         wtext.reserve(text.size());
         for (unsigned char c : text)
             wtext.push_back((TCHAR)c);
 
         StringReader reader(wtext.c_str(), (int32_t)wtext.size());
-
         TokenStream* tokenStream = analyzer.reusableTokenStream(NULL, &reader);
         tokenStream->reset();
 
         Token token;
         while (tokenStream->next(&token)) {
+
+            // These are the offsets you want
+            int start = token.startOffset();
+            int end   = token.endOffset();
+
+            // Convert the token to UTF-8
             const TCHAR* tbuf = token.termBuffer();
-            const size_t tlen = token.termLength();
-            string utf8token = tchar_to_utf8(tbuf, tlen);
+            size_t tlen       = token.termLength();
+            string utf8token  = tchar_to_utf8(tbuf, tlen);
 
-            size_t start = (size_t)token.startOffset();
-            size_t end = (size_t)token.endOffset();
-            string original;
-            if (start <= text.size() && end <= text.size() && end >= start) {
-                original = text.substr(start, end - start);
-            } else {
-                original = utf8token;
-            }
-
+            // Stem the token
             const sb_symbol* stem = sb_stemmer_stem(
                 stemmer,
                 reinterpret_cast<const sb_symbol*>(utf8token.data()),
                 utf8token.size()
             );
 
-            string stemmed;
-            if (stem)
-                stemmed = reinterpret_cast<const char*>(stem);
-            else
-                stemmed = utf8token;
+            string stemmed = stem
+                ? reinterpret_cast<const char*>(stem)
+                : utf8token;
 
-            tokens.emplace_back(std::move(original), std::move(stemmed));
+            tokens.push_back({ std::move(stemmed), static_cast<uint64_t>(start), static_cast<uint64_t>(end) });
         }
 
         tokenStream->close();
