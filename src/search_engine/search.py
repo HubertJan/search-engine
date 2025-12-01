@@ -61,8 +61,8 @@ class DocumentSet:
                 doc
                 for token in tokens
                 for doc in (
-                    posting_cache.body_postings[token]
-                    + posting_cache.title_postings[token]
+                    list(posting_cache.body_postings[token].keys())
+                    + list(posting_cache.title_postings[token].keys())
                 )
             }
             postings = defaultdict(lambda: ([], []))
@@ -75,7 +75,7 @@ class DocumentSet:
                     while True:
                         token_doc_positions = [
                             doc_postings[token][doc_idx][position]
-                            if position < len(doc_postings[token][doc_idx])
+                            if doc_idx in doc_postings[token] and position < len(doc_postings[token][doc_idx])
                             else -1
                             for (token, position) in zip(
                                 tokens, token_positions

@@ -10,20 +10,27 @@ class Document:
     id: str
     url: str
     title: str
+    body: str
+    title_tokens: list[tuple[str, int, int]]
+    body_tokens: list[tuple[str, int, int]]
 
 
 class InvertedIndex:
     def __init__(self):
         self.tokens: dict[str, tuple[int, int]] = {}
-        self.documents: list[Document] = []
-        self.title_postings_cache: dict[int, list[int]] = {}
-        self.body_postings_cache: dict[int, list[int]] = {}
 
         self.mm_postings = None
         self.mm_docs_idx = None
         self.mm_docs = None
 
+
         self._num_documents = 0
+
+
+    @property
+    def num_documents(self) -> int:
+        return self._num_documents
+
 
 
     @property
@@ -39,12 +46,12 @@ class InvertedIndex:
 
 
     def load_from_directory(self, index_directory: str):
-        print(os.path.join(index_directory, "tokens.idx"))
         f_tokens = open(os.path.join(index_directory, "tokens.idx"), "rb")
         mm_tokens = mmap.mmap(f_tokens.fileno(), 0, access=mmap.ACCESS_READ)
         f_postings = open(os.path.join(index_directory, "postings.bin"), "rb")
         self.mm_postings = mmap.mmap(f_postings.fileno(), 0, access=mmap.ACCESS_READ)
 
+        buf = mm_tokens
         buf = mm_tokens
         size = len(buf)
         off = 0
@@ -77,6 +84,8 @@ class InvertedIndex:
 
         f_docs_idx = open(os.path.join(index_directory, "documents.idx"), "rb")
         self.mm_docs_idx = mmap.mmap(f_docs_idx.fileno(), 0, access=mmap.ACCESS_READ)
+        f_docs_idx = open(os.path.join(index_directory, "documents.idx"), "rb")
+        self.mm_docs_idx = mmap.mmap(f_docs_idx.fileno(), 0, access=mmap.ACCESS_READ)
         buf_idx = self.mm_docs_idx
         size_idx = len(buf_idx)
         if size_idx < 4:
@@ -91,16 +100,16 @@ class InvertedIndex:
 
         f_docs = open(os.path.join(index_directory, "documents.bin"), "rb")
         self.mm_docs = mmap.mmap(f_docs.fileno(), 0, access=mmap.ACCESS_READ)
+        f_docs = open(os.path.join(index_directory, "documents.bin"), "rb")
+        self.mm_docs = mmap.mmap(f_docs.fileno(), 0, access=mmap.ACCESS_READ)
 
 
     def get_postings(self, token: str):
         if token not in self.tokens:
             return {"title": {}, "body": {}}
 
-        offset, length = self.tokens[token]
+        offset, _ = self.tokens[token]
         buf = self.mm_postings
-
-        end = offset + length
         pos = offset
 
         def read_int32():
@@ -136,15 +145,16 @@ class InvertedIndex:
 
     def get_document(self, doc_idx: int) -> Document:
         if doc_idx < 0 or doc_idx >= self.num_documents:
+        if doc_idx < 0 or doc_idx >= self.num_documents:
             raise IndexError("doc_idx out of range")
 
         entry_offset = 4 + doc_idx * 16
         off, length = struct.unpack_from("<QQ", self.mm_docs_idx, entry_offset)
 
-        buf = memoryview(self.mm_docs)[off : off + length]
+        buf = memoryview(self.mm_docs)[off:off+length]
         pos = 0
 
-        def read_string():
+        def read_string() -> str:
             nonlocal pos
             if pos + 4 > len(buf):
                 raise ValueError("documents.bin truncated before string length")
@@ -153,19 +163,52 @@ class InvertedIndex:
             if length_s:
                 if pos + length_s > len(buf):
                     raise ValueError("documents.bin truncated in string data")
-                s = buf[pos:pos + length_s].tobytes().decode("utf-8")
+                s = buf[pos:pos+length_s].tobytes().decode("utf-8")
                 pos += length_s
                 return s
-            else:
-                return ""
+            return ""
+
+        def read_token_triples() -> list[str, int, int]:
+            nonlocal pos
+            if pos + 4 > len(buf):
+                raise ValueError("documents.bin truncated before token count")
+            (count,) = struct.unpack_from("<I", buf, pos)
+            pos += 4
+
+            tokens = []
+            for _ in range(count):
+                if pos + 4 > len(buf):
+                    raise ValueError("documents.bin truncated before stem length")
+                (stem_len,) = struct.unpack_from("<I", buf, pos)
+                pos += 4
+
+                if pos + stem_len > len(buf):
+                    raise ValueError("documents.bin truncated in stem bytes")
+                stem = buf[pos:pos+stem_len].tobytes().decode("utf-8") if stem_len else ""
+                pos += stem_len
+
+                if pos + 16 > len(buf):
+                    raise ValueError("documents.bin truncated before token offsets")
+                start, end = struct.unpack_from("<QQ", buf, pos)
+                pos += 16
+
+                tokens.append((stem, start, end))
+
+            return tokens
 
         doc_id = read_string()
         url = read_string()
         title = read_string()
+        body = read_string()
 
+        title_tokens = read_token_triples()
+        body_tokens = read_token_triples()
 
         return Document(
             id=doc_id,
             url=url,
-            title=title
+            title=title,
+            body=body,
+            title_tokens=title_tokens,
+            body_tokens=body_tokens
         )
