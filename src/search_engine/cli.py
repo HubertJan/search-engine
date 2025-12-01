@@ -1,3 +1,5 @@
+import sys
+import time
 import typer
 from rich.console import Console
 from rich.prompt import Prompt
@@ -13,23 +15,28 @@ app = typer.Typer()
 
 @app.command()
 def search():
-    inverted_index = InvertedIndex.from_directory("index_small")
+    inverted_index = InvertedIndex.from_directory("index_msmarco")
     console = Console()
+    index_size = sys.getsizeof(inverted_index.tokens)
+    console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
         query = parse_query(text_query)
         snippeter = Snippeter(query)
 
         try:
+            start = time.perf_counter()
             result = search_engine.search(
                 inverted_index,
                 query,
             ).materialize()
+            end = time.perf_counter()
         except RuntimeError as e:
             console.print(f"[red]Error: {e}[/red]")
             continue
 
-        console.print(f"[yellow]Found {len(result)} documents:[/yellow]")
+
+        console.print(f"[yellow]Found {len(result)} documents in {end - start:.6f} seconds:[/yellow]")
         if result:
             table = Table("Document ID", "Title", "URL", "Snippet")
             for i in range(min(4, len(result))):

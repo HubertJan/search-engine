@@ -18,9 +18,6 @@ class Document:
 class InvertedIndex:
     def __init__(self):
         self.tokens: dict[str, tuple[int, int]] = {}
-        self.documents: list[Document] = []
-        self.title_postings_cache: dict[int, list[int]] = {}
-        self.body_postings_cache: dict[int, list[int]] = {}
 
         self.mm_postings = None
         self.mm_docs_idx = None
