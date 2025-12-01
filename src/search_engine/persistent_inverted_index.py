@@ -11,6 +11,8 @@ class Document:
     url: str
     title: str
     body: str
+    title_stems: list[str]
+    body_stems: list[str]
     title_tokens: dict[str, list[str]]
     body_tokens: dict[str, list[str]]
 
@@ -170,7 +172,9 @@ class InvertedIndex:
             (count,) = struct.unpack_from("<I", buf, pos)
             pos += 4
 
-            result: dict[str, list[str]] = {}
+            result_dict: dict[str, list[str]] = {}
+            stemmed_tokens: list[str] = []
+
             for _ in range(count):
                 if pos + 4 > len(buf):
                     raise ValueError("documents.bin truncated before orig length")
@@ -192,23 +196,26 @@ class InvertedIndex:
                 stem = buf[pos:pos + len_stem].tobytes().decode("utf-8") if len_stem else ""
                 pos += len_stem
 
-                result.setdefault(stem, []).append(orig)
+                result_dict.setdefault(stem, []).append(orig)
+                stemmed_tokens.append(stem)
 
-            return result
+            return stemmed_tokens, result_dict
 
         doc_id = read_string()
         url = read_string()
         title = read_string()
         body = read_string()
 
-        title_tokens = read_token_pair_dict()
-        body_tokens = read_token_pair_dict()
+        title_stems, title_tokens = read_token_pair_dict()
+        body_stems, body_tokens = read_token_pair_dict()
 
         return Document(
             id=doc_id,
             url=url,
             title=title,
             body=body,
+            title_stems=title_stems,
+            body_stems=body_stems,
             title_tokens=title_tokens,
             body_tokens=body_tokens
         )

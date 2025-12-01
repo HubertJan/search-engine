@@ -39,7 +39,7 @@ def search():
                     doc.id,
                     snippeter.get_highlighted_title(doc),
                     doc.url,
-                    ""
+                    snippeter.get_highlighted_snippet(doc),
                 )
             console.print(table)
         else:
