@@ -73,7 +73,6 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         };
         
         token_position = 0;
-
         vector<string> body_tokens = tokenizer.tokenize(body);
         for (string body_token : body_tokens) {
             inverted_index.add_token(

@@ -26,6 +26,7 @@ struct Document {
         : id(id), url(url), title(title) {}
 };
 
+
 class InvertedIndex {
 private:
     unordered_map<string, int> token_idxs;
@@ -68,9 +69,11 @@ public:
             token_idx = it->second;
         }
 
-        auto& target = (field == DocumentField::TITLE) ? title_postings[token_idx]
-                                                       : body_postings[token_idx];
-        target[doc_idx].push_back(token_position);
+        if (field == DocumentField::TITLE) {
+            title_postings[token_idx][doc_idx].push_back(token_position);
+        } else {
+            body_postings[token_idx][doc_idx].push_back(token_position);
+        }
     }
 
     void register_document(const string& id, const string& url, const string& title) {
@@ -114,7 +117,7 @@ public:
 
         ofstream docs(base / "documents.bin", ios::binary);
         vector<pair<uint64_t, uint64_t>> doc_offsets;
-        for (const auto& doc : documents) {
+        for (auto& doc : documents) {
             uint64_t start = docs.tellp();
 
             write_string(docs, doc.id);

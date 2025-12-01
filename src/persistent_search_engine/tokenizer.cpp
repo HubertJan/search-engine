@@ -4,78 +4,87 @@
 #include <vector>
 #include <string>
 #include <iostream>
+#include <locale>
+#include <codecvt>
+
 
 using namespace std;
 using namespace lucene::util;
-using namespace lucene::util;
-using namespace lucene::analysis;
 using namespace lucene::analysis;
 using namespace lucene::analysis::standard;
 
-
 class SETokenizer {
-    public:
-        sb_stemmer* stemmer;
-        StandardAnalyzer analyzer;
-        
-        SETokenizer() {
-            this->stemmer = sb_stemmer_new("english", NULL);
-        };
-        
-        ~SETokenizer() {
-            sb_stemmer_delete(this->stemmer);
-        }
-        
-        vector<string> tokenize(const string& text) {
-            vector<string> tokens;
-            tokens.reserve(32);
+public:
+    sb_stemmer* stemmer;
+    StandardAnalyzer analyzer;
 
-            std::wstring wtext;
-            wtext.reserve(text.size());
-            for (unsigned char c : text)
-                wtext.push_back((wchar_t)c);
+    SETokenizer() {
+        stemmer = sb_stemmer_new("english", NULL);
+    }
 
-            StringReader reader(wtext.c_str(), (int32_t)wtext.size());
-            TokenStream* tokenStream =
-                analyzer.reusableTokenStream(NULL, &reader);
-            tokenStream->reset();
+    ~SETokenizer() {
+        sb_stemmer_delete(stemmer);
+    }
 
-            std::string tmp;
+    vector<string> tokenize(const string& text) {
+        vector<string> tokens;
+        tokens.reserve(32);
 
-            Token token;
-            while (tokenStream->next(&token)) {
-                const char* buf =
-                    reinterpret_cast<const char*>(token.termBuffer());
-                const size_t len = token.termLength();
+        basic_string<TCHAR> wtext;
+        wtext.reserve(text.size());
+        for (unsigned char c : text)
+            wtext.push_back((TCHAR)c);
 
-                tmp.assign(buf, len);
+        StringReader reader(wtext.c_str(), (int32_t)wtext.size());
+        TokenStream* tokenStream = analyzer.reusableTokenStream(NULL, &reader);
+        tokenStream->reset();
 
-                // --- Stem using libstemmer ---
-                const sb_symbol* stem = sb_stemmer_stem(
-                    stemmer,
-                    reinterpret_cast<const sb_symbol*>(tmp.data()),
-                    tmp.size()
-                );
+        Token token;
+        string utf8token;
+        utf8token.reserve(32);
 
-                if (stem) {
-                    tokens.emplace_back(reinterpret_cast<const char*>(stem));
-                } else {
-                    tokens.emplace_back(tmp);
-                }
+        while (tokenStream->next(&token)) {
+            const TCHAR* tbuf = token.termBuffer();
+            const size_t tlen = token.termLength();
+
+            utf8token = tchar_to_utf8(tbuf, tlen);
+            const sb_symbol* stem = sb_stemmer_stem(
+                stemmer,
+                reinterpret_cast<const sb_symbol*>(utf8token.data()),
+                utf8token.size()
+            );
+
+            if (stem) {
+                tokens.emplace_back(reinterpret_cast<const char*>(stem));
+            } else {
+                tokens.emplace_back(utf8token);
             }
-
-            tokenStream->close();
-
-            return tokens;
         }
 
+        tokenStream->close();
+        return tokens;
+    }
 
-    private:
-        static basic_string<TCHAR> to_wstring(const string& s) {
-            return basic_string<TCHAR>(s.begin(), s.end());
+private:
+    static inline string tchar_to_utf8(const TCHAR* t, size_t len) {
+        if (sizeof(TCHAR) == 1) {
+            // narrow build — direct copy
+            return string(reinterpret_cast<const char*>(t), len);
         }
 
-        static inline string to_utf8(const TCHAR* t, size_t len) {
-            return string(t, t + len);
+        bool all_ascii = true;
+        for (size_t i = 0; i < len; ++i) {
+            if (t[i] > 0x7F) { all_ascii = false; break; }
         }
+        if (all_ascii) {
+            string s;
+            s.resize(len);
+            for (size_t i = 0; i < len; ++i) s[i] = static_cast<char>(t[i]);
+            return s;
+        }
+
+        std::wstring w(t, t + len);
+        std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> conv;
+        return conv.to_bytes(w);
+    }
 };
