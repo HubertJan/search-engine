@@ -15,7 +15,7 @@ app = typer.Typer()
 
 @app.command()
 def search():
-    inverted_index = InvertedIndex.from_directory("index_msmarco")
+    inverted_index = InvertedIndex.from_directory("index_small")
     console = Console()
     index_size = sys.getsizeof(inverted_index.tokens)
     console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")

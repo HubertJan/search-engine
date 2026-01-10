@@ -123,7 +123,6 @@ class Snippeter:
             if highlight_token[0] >= 0 and highlight_token[1] < 250 
         ]
 
-
         for start, end in sorted(highlight_tokens, key=lambda x: x[0], reverse=True):
             string = string[:end] + "[/bold yellow]" + string[end:]
             string = string[:start] + "[bold yellow]" + string[start:]

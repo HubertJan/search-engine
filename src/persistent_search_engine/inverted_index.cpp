@@ -53,7 +53,11 @@ private:
     unordered_map<string, int> token_idxs;
     vector<unordered_map<int, vector<int>>> title_postings;
     vector<unordered_map<int, vector<int>>> body_postings;
-    vector<Document> documents;
+
+    ofstream docs_out;
+    vector<pair<uint64_t, uint64_t>> doc_offsets;
+    int doc_count = 0;
+    path base_dir;
 
     void write_posting_list(ofstream& postings, const unordered_map<int, vector<int>>& pl) {
         int32_t size = static_cast<int32_t>(pl.size());
@@ -77,6 +81,73 @@ private:
     }
 
 public:
+    InvertedIndex(const string& index_dir) {
+        base_dir = index_dir;
+        std::filesystem::create_directories(base_dir);
+        docs_out.open(base_dir / "documents.bin", ios::binary);
+        if (!docs_out.is_open()) {
+            cerr << "Failed to open documents.bin for writing in index dir: " << index_dir << "\n";
+            throw runtime_error("failed to open documents.bin");
+        }
+    }
+
+    public:
+    InvertedIndex(const InvertedIndex&) = delete;
+    InvertedIndex& operator=(const InvertedIndex&) = delete;
+
+    // Enable move
+    InvertedIndex(InvertedIndex&& other) noexcept {
+        token_idxs          = std::move(other.token_idxs);
+        title_postings      = std::move(other.title_postings);
+        body_postings       = std::move(other.body_postings);
+        doc_offsets         = std::move(other.doc_offsets);
+        doc_count           = other.doc_count;
+        base_dir            = std::move(other.base_dir);
+
+        docs_out = std::move(other.docs_out);
+    }
+
+    InvertedIndex& operator=(InvertedIndex&& other) noexcept {
+        if (this != &other) {
+            token_idxs          = std::move(other.token_idxs);
+            title_postings      = std::move(other.title_postings);
+            body_postings       = std::move(other.body_postings);
+            doc_offsets         = std::move(other.doc_offsets);
+            doc_count           = other.doc_count;
+            base_dir            = std::move(other.base_dir);
+
+            if (docs_out.is_open())
+                docs_out.close();
+            docs_out = std::move(other.docs_out);
+        }
+        return *this;
+    }
+
+    ~InvertedIndex() {
+        if (docs_out.is_open()) docs_out.close();
+    }
+
+    int register_document(const string& id,
+                          const string& url,
+                          const string& title,
+                          const string& body,
+                          const vector<TokenTriple>& title_tokens,
+                          const vector<TokenTriple>& body_tokens) {
+        uint64_t start = docs_out.tellp();
+
+        write_string(docs_out, id);
+        write_string(docs_out, url);
+        write_string(docs_out, title);
+        write_string(docs_out, body);
+        write_token_triples(docs_out, title_tokens);
+        write_token_triples(docs_out, body_tokens);
+
+        uint64_t end = docs_out.tellp();
+        doc_offsets.emplace_back(start, end - start);
+
+        return doc_count++;
+    }
+
     void add_token(const TokenTriple& token, int doc_idx, int token_position, DocumentField field) {
         auto it = token_idxs.find(token.stemmed);
         int token_idx;
@@ -92,24 +163,20 @@ public:
 
         if (field == DocumentField::TITLE) {
             title_postings[token_idx][doc_idx].push_back(token_position);
-            documents[doc_idx].title_tokens.push_back(token);
         } else {
             body_postings[token_idx][doc_idx].push_back(token_position);
-            documents[doc_idx].body_tokens.push_back(token);
         }
     }
 
-    void register_document(const string& id, const string& url, const string& title) {
-        documents.emplace_back(id, url, title);
-    }
-
-    void persist_to_disk(string index_dir) {
-        path base = index_dir;
-        std::filesystem::create_directories(base);
-
+    void persist_to_disk() {
+        // write postings.bin and build dictionary with offsets
         unordered_map<string, TokenMeta> dictionary;
+        ofstream postings(base_dir / "postings.bin", ios::binary);
+        if (!postings.is_open()) {
+            cerr << "Failed to open postings.bin for writing\n";
+            throw runtime_error("failed to open postings.bin");
+        }
 
-        ofstream postings(base / "postings.bin", ios::binary);
         for (const auto& p : token_idxs) {
             uint64_t start = postings.tellp();
 
@@ -122,7 +189,12 @@ public:
         }
         postings.close();
 
-        ofstream dict_out(base / "tokens.idx", ios::binary);
+        ofstream dict_out(base_dir / "tokens.idx", ios::binary);
+        if (!dict_out.is_open()) {
+            cerr << "Failed to open tokens.idx for writing\n";
+            throw runtime_error("failed to open tokens.idx");
+        }
+
         uint32_t N = dictionary.size();
         dict_out.write((char*)&N, sizeof(N));
 
@@ -138,25 +210,12 @@ public:
         }
         dict_out.close();
 
-        ofstream docs(base / "documents.bin", ios::binary);
-        vector<pair<uint64_t, uint64_t>> doc_offsets;
-        for (auto& doc : documents) {
-        for (auto& doc : documents) {
-            uint64_t start = docs.tellp();
-
-            write_string(docs, doc.id);
-            write_string(docs, doc.url);
-            write_string(docs, doc.title);
-            write_string(docs, doc.body);
-            write_token_triples(docs, doc.title_tokens);
-            write_token_triples(docs, doc.body_tokens);
-
-            uint64_t end = docs.tellp();
-            doc_offsets.emplace_back(start, end - start);
+        ofstream docsidx(base_dir / "documents.idx", ios::binary);
+        if (!docsidx.is_open()) {
+            cerr << "Failed to open documents.idx for writing\n";
+            throw runtime_error("failed to open documents.idx");
         }
-        docs.close();
 
-        ofstream docsidx(base / "documents.idx", ios::binary);
         uint32_t D = doc_offsets.size();
         docsidx.write((char*)&D, sizeof(D));
         for (const auto& p : doc_offsets) {

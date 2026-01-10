@@ -32,12 +32,6 @@ class InvertedIndex:
         return self._num_documents
 
 
-
-    @property
-    def num_documents(self) -> int:
-        return self._num_documents
-
-
     @classmethod
     def from_directory(cls, index_directory: str) -> Self:
         inverted_index = cls()
@@ -144,7 +138,6 @@ class InvertedIndex:
 
 
     def get_document(self, doc_idx: int) -> Document:
-        if doc_idx < 0 or doc_idx >= self.num_documents:
         if doc_idx < 0 or doc_idx >= self.num_documents:
             raise IndexError("doc_idx out of range")
 
