@@ -215,4 +215,5 @@ msmarco-docs-100k.tsv
 msmarco-docs.tsv.gz
 msmarco-docs-100k.tsv
 
+# Persistent Index
 index_**

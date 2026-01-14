@@ -4,7 +4,9 @@ from typing import NewType, Self
 
 from search_engine.inverted_index import Document, DocumentField, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
-from search_engine.tokenization import tokenize
+
+import se_tokenizer
+
 
 DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
@@ -33,7 +35,7 @@ class DocumentSet:
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
-        tokens = tokenize(text)
+        tokens = se_tokenizer.SETokenizer().tokenize(text)
         if len(tokens) == 1:
             token = tokens[0]
             if token not in inverted_index.tokens:

@@ -24,15 +24,15 @@ struct Document {
     string url;
     string title;
     string body;
-    vector<TokenTriple> title_tokens;
-    vector<TokenTriple> body_tokens;
+    vector<StemmedToken> title_tokens;
+    vector<StemmedToken> body_tokens;
 
     Document(const string& id, const string& url, const string& title, const string& body)
-        : id(id), url(url), title(title), body(body), title_tokens(vector<TokenTriple>()), body_tokens(vector<TokenTriple>()) {}
+        : id(id), url(url), title(title), body(body), title_tokens(vector<StemmedToken>()), body_tokens(vector<StemmedToken>()) {}
 };
 
 
-void write_token_triples(ofstream& out, const vector<TokenTriple>& v) {
+void write_token_triples(ofstream& out, const vector<StemmedToken>& v) {
     uint32_t count = static_cast<uint32_t>(v.size());
     out.write(reinterpret_cast<const char*>(&count), sizeof(count));
 
@@ -131,8 +131,8 @@ public:
                           const string& url,
                           const string& title,
                           const string& body,
-                          const vector<TokenTriple>& title_tokens,
-                          const vector<TokenTriple>& body_tokens) {
+                          const vector<StemmedToken>& title_tokens,
+                          const vector<StemmedToken>& body_tokens) {
         uint64_t start = docs_out.tellp();
 
         write_string(docs_out, id);
@@ -148,7 +148,7 @@ public:
         return doc_count++;
     }
 
-    void add_token(const TokenTriple& token, int doc_idx, int token_position, DocumentField field) {
+    void add_token(const StemmedToken& token, int doc_idx, int token_position, DocumentField field) {
         auto it = token_idxs.find(token.stemmed);
         int token_idx;
 

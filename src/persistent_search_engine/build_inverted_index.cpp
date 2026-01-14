@@ -60,17 +60,17 @@ InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_cl
         getline(ss, title, '\t');
         getline(ss, body, '\t');
 
-        vector<TokenTriple> title_tokens = tokenizer.tokenize(title);
-        vector<TokenTriple> body_tokens = tokenizer.tokenize(body);
+        vector<StemmedToken> title_tokens = tokenizer.tokenize(title);
+        vector<StemmedToken> body_tokens = tokenizer.tokenize(body);
 
         int doc_index = inverted_index.register_document(doc_id, url, title, body, title_tokens, body_tokens);
 
         int token_position = 0;
-        for (const TokenTriple& t : title_tokens) {
+        for (const StemmedToken& t : title_tokens) {
             inverted_index.add_token(t, doc_index, token_position++, DocumentField::TITLE);
         }
         token_position = 0;
-        for (const TokenTriple& t : body_tokens) {
+        for (const StemmedToken& t : body_tokens) {
             inverted_index.add_token(t, doc_index, token_position++, DocumentField::BODY);
         }
 

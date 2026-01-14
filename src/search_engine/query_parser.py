@@ -2,15 +2,15 @@ from abc import ABC
 from typing import Any, Self
 
 from pyparsing import (
+    abstractmethod,
     Forward,
     Group,
+    infixNotation,
+    opAssoc,
     QuotedString,
     Suppress,
     Word,
     ZeroOrMore,
-    abstractmethod,
-    infixNotation,
-    opAssoc,
 )
 
 unicode_printables = "".join(chr(c) for c in range(65536) if not chr(c).isspace())

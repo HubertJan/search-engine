@@ -1,108 +1,126 @@
-#include <CLucene.h>
-#include <CLucene.h>
+#include <cctype>
 #include <libstemmer.h>
-#include <fstream>
-#include <vector>
-#include <fstream>
-#include <vector>
+#include <stdexcept>
 #include <string>
-#include <iostream>
-#include <iostream>
-#include <locale>
-#include <codecvt>
+#include <unordered_set>
+#include <vector>
 
 #include "types.h"
 
-using namespace std;
-using namespace lucene::util;
-using namespace lucene::analysis;
-using namespace lucene::analysis::standard;
+const std::unordered_set<std::string> STOPWORDS = {
+    "a", "an", "and", "are", "arent", "as", "at", "be", "but", "by",
+    "for", "if", "in", "into", "is", "isnt", "it",
+    "no", "not", "of", "on", "or", "such",
+    "that", "thats", "the", "their", "then", "there",
+    "these", "they", "theyre", "this", "to",
+    "was", "wasnt", "will", "wont", "with",
+};
 
+const std::unordered_set<char> SUPPORTED_CHARS = {
+    '_', '-', '+'
+};
 
 
 class SETokenizer {
 public:
-    sb_stemmer* stemmer;
-    StandardAnalyzer analyzer;
-
-    SETokenizer() {
-        this->stemmer = sb_stemmer_new("english", NULL);
-    };
-
-    ~SETokenizer() {
-        sb_stemmer_delete(this->stemmer);
+    SETokenizer()
+    {
+        stemmer = sb_stemmer_new("english", nullptr);
+        if (!stemmer) {
+            throw std::runtime_error("Failed to initialize Snowball stemmer");
+        }
     }
 
-    vector<TokenTriple> tokenize(const string& text) {
-        vector<TokenTriple> tokens;
-        tokens.reserve(32);
+    ~SETokenizer() {
+        sb_stemmer_delete(stemmer);
+    }
 
-        std::basic_string<TCHAR> wtext;
+    std::vector<StemmedToken> tokenize(const std::string& input) const {
+        const std::string text = strip_non_ascii(input);
+        const size_t input_length = text.size();
+        std::vector<StemmedToken> tokens;
 
-        // ==================
-        // THE FIX
-        // ==================
-        if (sizeof(TCHAR) == sizeof(char)) {
-            // TCHAR is char, assume CLucene is in UTF-8 mode.
-            // Just copy the string.
-            wtext = reinterpret_cast<const TCHAR*>(text.c_str());
-        } else {
-            // TCHAR is wchar_t. We MUST convert UTF-8 string to wstring correctly.
-            try {
-                std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> conv;
-                wtext = conv.from_bytes(text);
-            } catch (const std::range_error& e) {
-                // Handle a potentially invalid UTF-8 input string
-                std::cerr << "UTF-8 conversion error: " << e.what() << std::endl;
-                // You might want to return here or use a fallback
-                // For this example, we'll just use an empty string.
-                wtext = L""; 
-            }
-        }
-        // ==================
-        // END OF FIX
-        // ==================
+        size_t i = 0;
+        while (i < input_length) {
+            // Find word start
+            while (i < input_length && isTokenSeparator(text[i])) i++;
+            const size_t start = i;
 
+            // Find word end
+            while (i < input_length && !isTokenSeparator(text[i])) i++;
+            const size_t end = i;
 
-        StringReader reader(wtext.c_str(), (int32_t)wtext.size());
-        TokenStream* tokenStream = analyzer.reusableTokenStream(NULL, &reader);
-        tokenStream->reset();
+            if (start == end) continue;
 
-        Token token;
-        while (tokenStream->next(&token)) {
-            int start = token.startOffset();
-            int end   = token.endOffset();
+            // Extract and normalize word
+            std::string token = text.substr(start, end - start);
+            removeNonAlnumAndLowercase(token);
 
-            // Convert the token to UTF-8
-            const TCHAR* tbuf = token.termBuffer();
-            size_t tlen       = token.termLength();
-            string utf8token  = tchar_to_utf8(tbuf, tlen);
-            
-            const sb_symbol* stem = sb_stemmer_stem(
+            // Remove stopwords
+            if (token.empty()) continue;
+            if (STOPWORDS.find(token) != STOPWORDS.end()) continue;
+
+            // Stem the token
+            const sb_symbol* stemmed = sb_stemmer_stem(
                 stemmer,
-                reinterpret_cast<const sb_symbol*>(utf8token.data()),
-                utf8token.size()
+                reinterpret_cast<const sb_symbol*>(token.data()),
+                token.size()
             );
+            if (!stemmed || sb_stemmer_length(stemmer) == 0) continue;
 
-            string stemmed = stem
-                ? reinterpret_cast<const char*>(stem)
-                : utf8token;
-
-            tokens.push_back({ std::move(stemmed), static_cast<uint64_t>(start), static_cast<uint64_t>(end) });
+            tokens.push_back({
+                std::string(reinterpret_cast<const char*>(stemmed), sb_stemmer_length(stemmer)),
+                start, end
+            });
         }
 
-        tokenStream->close();
         return tokens;
     }
 
 private:
-    static inline string tchar_to_utf8(const TCHAR* t, size_t len) {
-        if (sizeof(TCHAR) == sizeof(char)) {
-            return string(reinterpret_cast<const char*>(t), reinterpret_cast<const char*>(t) + len);
-        } else {
-            wstring w(t, t + len);
-            std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> conv;
-            return conv.to_bytes(w);
+    sb_stemmer* stemmer;
+
+    void removeNonAlnumAndLowercase(std::string& str) const {
+        size_t dst = 0;
+        for (unsigned char c : str) {
+            if (c < 128 && std::isalnum(c)) {
+                str[dst++] = std::tolower(c);
+            }
         }
+        str.resize(dst);
+    }
+
+    bool isAscii(unsigned char c) const {
+        return c < 128;
+    }
+
+    bool isTokenSeparator(unsigned char c) const {
+        if (!isAscii(c)) return true;
+        if (std::isalnum(c)) return false;
+        if (SUPPORTED_CHARS.count(c)) return false;
+        return true;
+    }
+
+    std::string strip_non_ascii(const std::string& input) const {
+        std::string out;
+        out.reserve(input.size());
+
+        for (size_t i = 0; i < input.size(); ) {
+            unsigned char c = input[i];
+
+            if (c < 128) {
+                out.push_back(c);
+                i++;
+            } else {
+                size_t char_len = 1;
+                if ((c & 0xE0) == 0xC0) char_len = 2;
+                else if ((c & 0xF0) == 0xE0) char_len = 3;
+                else if ((c & 0xF8) == 0xF0) char_len = 4;
+                out.push_back(' ');
+                i += char_len;
+            }
+        }
+
+        return out;
     }
 };

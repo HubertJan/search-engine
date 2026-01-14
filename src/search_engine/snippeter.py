@@ -3,7 +3,8 @@ import re
 
 from search_engine.persistent_inverted_index import Document
 from search_engine.query_parser import Node, TextNode
-from search_engine.tokenization import tokenize
+
+import se_tokenizer
 
 
 class EndType(StrEnum):
@@ -29,10 +30,15 @@ def collect_texts(node: Node) -> list[str]:
 
 
 class Snippeter:
-    def __init__(self, query: Node):
+    def __init__(self, query: Node, window_size: int = 250):
+        self.window_size = window_size
+        self.tokenizer = se_tokenizer.SETokenizer()
         self.raw_terms: list[str] = collect_texts(query)
-        self.tokenized_terms: list[list[str]] = [
-            tokenize(text)
+        self.stemmed_queries: list[list[str]] = [
+            [
+                token.stemmed
+                for token in self.tokenizer.tokenize(text)
+            ]
             for text in self.raw_terms
         ]
 
@@ -47,7 +53,11 @@ class Snippeter:
 
     def get_snippet(self, body: str, target_tokens: list[str, int, int]) -> str:
         windows, window_starts = self.get_body_windows(body)
-        search_terms = [term[0] for term in self.tokenized_terms]
+        search_terms = [
+            token
+            for stemmed_tokens in self.stemmed_queries
+            for token in stemmed_tokens
+        ]
         body_phrases = [
             body[target_token[1]:target_token[2]]
             for target_token in target_tokens
@@ -74,20 +84,19 @@ class Snippeter:
         return (len(window), total, last_pos)
 
 
-    @staticmethod
-    def get_body_windows(body: str, window_size: int = 250):
+    def get_body_windows(self, body: str):
         n = len(body)
         if n == 0:
-            return []
-        if n <= window_size:
-            return [body]
+            return [], []
+        if n <= self.window_size:
+            return [(body, EndType.COMPLETE, EndType.COMPLETE)], [0]
 
         starts = [m.start() for m in re.finditer(r'(?:(?<=\s)|^)\S', body)]
 
         windows = []
         snippet_start = EndType.COMPLETE
         for s in starts:
-            end = s + window_size
+            end = s + self.window_size
             if end < n:
                 windows.append((body[s:end], snippet_start, EndType.INCOMPLETE))
             else:
@@ -97,9 +106,9 @@ class Snippeter:
         return windows, [s for s in starts]
 
 
-    def highlight_string(self, string: str, target_tokens: list[str, int, int], offset: int = 0):
+    def highlight_string(self, string: str, target_tokens: list[tuple[str, int, int]], offset: int = 0):
         highlight_tokens = set()
-        for tokenized_term in self.tokenized_terms:
+        for tokenized_term in self.stemmed_queries:
             if len(tokenized_term) == 1:
                 highlight_tokens.update({
                     (word_start-offset, word_end-offset)
@@ -120,7 +129,7 @@ class Snippeter:
         highlight_tokens = [
             highlight_token
             for highlight_token in highlight_tokens
-            if highlight_token[0] >= 0 and highlight_token[1] < 250 
+            if highlight_token[0] >= 0 and highlight_token[1] < self.window_size 
         ]
 
         for start, end in sorted(highlight_tokens, key=lambda x: x[0], reverse=True):

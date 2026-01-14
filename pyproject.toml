@@ -17,6 +17,7 @@ dependencies = [
     "transformers>=4.57.1",
     "torch>=2.9.1",
     "nltk>=3.9.2",
+    "pybind11>=3.0.1",
 ]
 
 [project.scripts]

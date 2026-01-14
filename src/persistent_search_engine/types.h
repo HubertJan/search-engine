@@ -1,9 +1,8 @@
 #pragma once
 #include <string>
-#include <cstdint>
 
-struct TokenTriple {
+struct StemmedToken {
     std::string stemmed;
-    uint64_t start;
-    uint64_t end;
+    std::size_t start;
+    std::size_t end;
 };
