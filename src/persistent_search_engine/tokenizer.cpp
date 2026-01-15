@@ -23,8 +23,7 @@ const std::unordered_set<char> SUPPORTED_CHARS = {
 
 class SETokenizer {
 public:
-    SETokenizer()
-    {
+    SETokenizer() {
         stemmer = sb_stemmer_new("english", nullptr);
         if (!stemmer) {
             throw std::runtime_error("Failed to initialize Snowball stemmer");
@@ -83,7 +82,7 @@ private:
     void removeNonAlnumAndLowercase(std::string& str) const {
         size_t dst = 0;
         for (unsigned char c : str) {
-            if (c < 128 && std::isalnum(c)) {
+            if (std::isalnum(c)) {
                 str[dst++] = std::tolower(c);
             }
         }
@@ -95,7 +94,6 @@ private:
     }
 
     bool isTokenSeparator(unsigned char c) const {
-        if (!isAscii(c)) return true;
         if (std::isalnum(c)) return false;
         if (SUPPORTED_CHARS.count(c)) return false;
         return true;
@@ -108,7 +106,7 @@ private:
         for (size_t i = 0; i < input.size(); ) {
             unsigned char c = input[i];
 
-            if (c < 128) {
+            if (isAscii(c)) {
                 out.push_back(c);
                 i++;
             } else {

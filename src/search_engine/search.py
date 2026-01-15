@@ -35,7 +35,7 @@ class DocumentSet:
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
-        tokens = se_tokenizer.SETokenizer().tokenize(text)
+        tokens = [token.stemmed for token in se_tokenizer.SETokenizer().tokenize(text)]
         if len(tokens) == 1:
             token = tokens[0]
             if token not in inverted_index.tokens:
