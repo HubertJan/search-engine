@@ -8,12 +8,11 @@
 #include "types.h"
 
 const std::unordered_set<std::string> STOPWORDS = {
-    "a", "an", "and", "are", "arent", "as", "at", "be", "but", "by",
-    "for", "if", "in", "into", "is", "isnt", "it",
+    "a", "an", "and", "are", "as", "at", "be", "but", "by",
+    "for", "if", "in", "into", "is", "it",
     "no", "not", "of", "on", "or", "such",
-    "that", "thats", "the", "their", "then", "there",
-    "these", "they", "theyre", "this", "to",
-    "was", "wasnt", "will", "wont", "with",
+    "that", "the", "their", "then", "there", "these",
+    "they", "this", "to", "was", "will", "with"
 };
 
 const std::unordered_set<char> SUPPORTED_CHARS = {

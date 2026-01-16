@@ -1,7 +1,7 @@
 from enum import StrEnum
 import re
 
-from search_engine.persistent_inverted_index import Document
+from search_engine.inverted_index import Document
 from search_engine.query_parser import Node, TextNode
 
 import se_tokenizer
@@ -37,13 +37,18 @@ class Snippeter:
         self.stemmed_queries: list[list[str]] = [
             [
                 token.stemmed
-                for token in self.tokenizer.tokenize(text)
+                for token in self.tokenizer.tokenize(raw_term)
             ]
-            for text in self.raw_terms
+            for raw_term in self.raw_terms
         ]
 
+
     def get_highlighted_title(self, doc: Document):
-        return self.highlight_string(doc.title, doc.title_tokens)
+        return self.highlight_string(
+            doc.title if len(doc.title) <= self.window_size else doc.title[:self.window_size] + "...",
+            doc.title_tokens
+        )
+
 
     def get_highlighted_snippet(self, doc: Document):
         window, snippet_offset = self.get_snippet(doc.body, doc.body_tokens)
@@ -66,22 +71,6 @@ class Snippeter:
         rankings = [self.score_windows(window[0], body_phrases) for window in windows]
         max_window_index = rankings.index(max(rankings, key=lambda x: (x[0], x[1], -x[2])))
         return windows[max_window_index], window_starts[max_window_index]
-
-
-    @staticmethod
-    def score_windows(window: str, phrases: list[str]):
-        total = 0
-        last_pos = -1
-
-        for phrase in phrases:
-            if not phrase:
-                continue
-            total += window.count(phrase)
-            pos = window.rfind(phrase)
-            if pos > last_pos:
-                last_pos = pos
-
-        return (len(window), total, last_pos)
 
 
     def get_body_windows(self, body: str):
@@ -137,3 +126,19 @@ class Snippeter:
             string = string[:start] + "[bold yellow]" + string[start:]
 
         return string
+
+
+    @staticmethod
+    def score_windows(window: str, phrases: list[str]):
+        total = 0
+        last_pos = -1
+
+        for phrase in phrases:
+            if not phrase:
+                continue
+            total += window.count(phrase)
+            pos = window.rfind(phrase)
+            if pos > last_pos:
+                last_pos = pos
+
+        return (len(window), total, last_pos)

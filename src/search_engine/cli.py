@@ -6,7 +6,7 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from search_engine import search as search_engine
-from search_engine.persistent_inverted_index import InvertedIndex
+from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import parse_query
 from search_engine.snippeter import Snippeter
 
@@ -15,7 +15,7 @@ app = typer.Typer()
 
 @app.command()
 def search():
-    inverted_index = InvertedIndex.from_directory("index_small")
+    inverted_index = InvertedIndex.from_directory("index_test")
     console = Console()
     index_size = sys.getsizeof(inverted_index.tokens)
     console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")

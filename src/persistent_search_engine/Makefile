@@ -1,5 +1,5 @@
 CXX := g++
-CXXFLAGS := -std=c++20 -fPIC
+CXXFLAGS := -std=c++20 -fPIC -O3
 LDFLAGS := -lstemmer
 
 SRC_DIR := src/persistent_search_engine

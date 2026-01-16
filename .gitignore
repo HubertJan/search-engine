@@ -209,8 +209,9 @@ __marimo__/
 # MacOS file system files
 **.DS_Store
 
-# C++ Binary
+# C++ SearchEngine
 src/persistent_search_engine/build_inverted_index
+src/persistent_search_engine/inverted_index_advanced.cpp
 
 # Search Engine Data
 msmarco-docs.tsv

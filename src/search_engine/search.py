@@ -1,8 +1,9 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import NewType, Self
 
-from search_engine.inverted_index import Document, DocumentField, InvertedIndex
+from search_engine.inverted_index import Document, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
 
 import se_tokenizer
@@ -17,6 +18,18 @@ Token = NewType("Token", str)
 class TokenPostings:
     title_postings: dict[str, list[Document]] = field(default_factory=dict)
     body_postings: dict[str, list[Document]] = field(default_factory=dict)
+
+
+class DocumentField(StrEnum):
+    TITLE = "title"
+    BODY = "body"
+
+    def to_int(self) -> int:
+        match self:
+            case DocumentField.TITLE:
+                return 0
+            case DocumentField.BODY:
+                return 1
 
 
 class DocumentSet:
