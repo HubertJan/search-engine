@@ -214,10 +214,7 @@ src/persistent_search_engine/build_inverted_index
 src/persistent_search_engine/inverted_index_advanced.cpp
 
 # Search Engine Data
-msmarco-docs.tsv
-msmarco-docs-100k.tsv
-msmarco-docs.tsv.gz
-msmarco-docs-100k.tsv
+msmarco-data
 
 # Persistent Index
 index_**

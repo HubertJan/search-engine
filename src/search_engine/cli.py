@@ -1,3 +1,4 @@
+from enum import Enum, auto
 import sys
 import time
 import typer
@@ -6,18 +7,36 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from search_engine import search as search_engine
+from search_engine.embedder import Embedder
 from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import parse_query
 from search_engine.snippeter import Snippeter
 
-app = typer.Typer()
+class SearchMode(Enum):
+    CLASSIC = auto()
+    EMBEDDING = auto()
 
+INDEX_DIR = "index_msmarco"
+SEARCH_MODE = SearchMode.CLASSIC
+EMBED_RESULTS = 100
+EMBED_DIM = 64
+
+
+app = typer.Typer()
 
 @app.command()
 def search():
-    inverted_index = InvertedIndex.from_directory("index_test")
-    console = Console()
+    inverted_index = InvertedIndex.from_directory(INDEX_DIR)
     index_size = sys.getsizeof(inverted_index.tokens)
+    if SEARCH_MODE is SearchMode.EMBEDDING:
+        embedder = Embedder(
+            index_path=INDEX_DIR,
+            embed_dim=EMBED_DIM
+        )
+        embedder.load_embeddings_to_memory()
+        index_size += sys.getsizeof(embedder._index_embeddings)
+
+    console = Console()
     console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
@@ -26,11 +45,21 @@ def search():
 
         try:
             start = time.perf_counter()
-            result = search_engine.search(
-                inverted_index,
-                query,
-            ).materialize()
+
+            if SEARCH_MODE is SearchMode.CLASSIC:
+                result = search_engine.search(
+                    inverted_index,
+                    query,
+                ).materialize()
+                result = list(result.keys())
+            elif SEARCH_MODE is SearchMode.EMBEDDING:
+                result = embedder.search(
+                    text_query,
+                    EMBED_RESULTS
+                )
+
             end = time.perf_counter()
+
         except RuntimeError as e:
             console.print(f"[red]Error: {e}[/red]")
             continue
@@ -40,8 +69,7 @@ def search():
         if result:
             table = Table("Document ID", "Title", "URL", "Snippet")
             for i in range(min(4, len(result))):
-                doc_idx = list(result.keys())[i]
-                doc = inverted_index.get_document(doc_idx)
+                doc = inverted_index.get_document(result[i])
                 table.add_row(
                     doc.id,
                     snippeter.get_highlighted_title(doc),
