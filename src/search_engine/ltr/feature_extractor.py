@@ -1,3 +1,5 @@
+import torch
+
 from rank_bm25 import BM25Okapi
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -48,6 +50,12 @@ class FeatureExtractor:
             "url_depth": self.get_url_depth(urls)
         }
 
+    def get_feature_tensor(self, query: str, urls: list[str], titles: list[str], bodies: list[str]) -> torch.Tensor:
+        feature_dict = self.get_features(query, urls, titles, bodies)
+        return torch.tensor(
+            list(zip(*[feature_dict[name] for name in FEATURE_NAMES])),
+            dtype=torch.float32
+        )
 
     def tokenize_inputs(self, inputs: list[str]) -> list[list[str]]:
         result = []

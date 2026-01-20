@@ -1,4 +1,5 @@
 from datasets import (
+    load_from_disk,
     Dataset,
     DatasetDict,
     Features,
@@ -6,13 +7,39 @@ from datasets import (
     Value,
 )
 import logging
+from multiprocessing import Pool
 import pandas as pd
+from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
 from search_engine.ltr import FeatureExtractor, FEATURE_NAMES
 
 logger = logging.getLogger("DatasetProcessing")
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+
+
+_feature_extractor = None
+
+def init_worker():
+    global _feature_extractor
+    _feature_extractor = FeatureExtractor()
+
+def process_query_group(args):
+    query, group, feature_names = args
+    global _feature_extractor
+    
+    urls = group["url"].tolist()
+    titles = group["title"].tolist()
+    bodies = group["body"].tolist()
+    
+    features = _feature_extractor.get_features(query, urls, titles, bodies)
+    group = group.drop(columns=["url", "title", "body"])
+    
+    for f in feature_names:
+        group[f] = features[f]
+    
+    return group
+
 
 
 def filter_group(group):
@@ -25,7 +52,12 @@ def filter_group(group):
     return pd.concat([top_ranks, high_rank_sample])
 
 
-def create_train_dataset(output_file: str) -> None:
+def create_train_test_datasets(
+    train_output_file: str,
+    test_output_file: str,
+    test_size: float = 0.2,
+    random_state: int = 42,
+) -> None:
     logger.info("Reading query file...")
     df_queries = pd.read_csv(
         "msmarco-data/msmarco-doctrain-queries.tsv",
@@ -34,6 +66,15 @@ def create_train_dataset(output_file: str) -> None:
         names=["query_id", "query"]
     )
     logger.info("Reading query file completed.")
+
+    logger.info("Splitting queries into train/test...")
+    train_queries, test_queries = train_test_split(
+        df_queries,
+        test_size=test_size,
+        random_state=random_state,
+        shuffle=True
+    )
+    logger.info("Splitting queries completed.")
 
     logger.info("Reading rankings file...")
     df_ranks = pd.read_csv(
@@ -46,10 +87,6 @@ def create_train_dataset(output_file: str) -> None:
     df_ranks["doc_id"] = df_ranks["doc_id"].str[1:].astype(int)
     logger.info("Reading rankings file completed.")
 
-    logger.info("Selecting ranks for training...")
-    df_ranks = df_ranks.groupby('query_id', group_keys=False).apply(filter_group)
-    logger.info("Selecting ranks for training completed.")
-
     logger.info("Reading documents file...")
     df_docs = pd.read_csv(
         "msmarco-data/msmarco-docs.tsv",
@@ -60,50 +97,73 @@ def create_train_dataset(output_file: str) -> None:
     df_docs["doc_id"] = df_docs["doc_id"].str[1:].astype(int)
     logger.info("Reading documents file completed.")
 
-    logger.info("Merging dataframes...")
-    merged = df_queries.merge(df_ranks, on="query_id") \
-                       .merge(df_docs, on="doc_id")
-    merged = merged.drop(columns=["query_id", "doc_id"])
-    logger.info("Merging dataframes completed.")
+    # ----------------- Build train dataset -----------------
+    logger.info("Building train dataset...")
 
-    logger.info("Saving train datasets...")
-    merged.to_csv(output_file, sep="\t", index=False)
+    df_train_ranks = df_ranks[df_ranks["query_id"].isin(train_queries["query_id"])]
+    df_train_ranks = df_train_ranks.groupby("query_id", group_keys=False).apply(filter_group)
+
+    merged_train = (
+        train_queries
+        .merge(df_train_ranks, on="query_id")
+        .merge(df_docs, on="doc_id")
+        .drop(columns=["query_id", "doc_id"])
+    )
+    merged_train.to_csv(train_output_file, sep="\t", index=False)
+    logger.info("Saved train dataset.")
+
+    # ----------------- Build test dataset -----------------
+    logger.info("Building test dataset...")
+
+    df_test_ranks = df_ranks[df_ranks["query_id"].isin(test_queries["query_id"])]
+
+    merged_test = (
+        test_queries
+        .merge(df_test_ranks, on="query_id")
+        .merge(df_docs, on="doc_id")
+        .drop(columns=["query_id", "doc_id"])
+    )
+    merged_test.to_csv(test_output_file, sep="\t", index=False)
+    logger.info("Saved test dataset.")
 
 
 
-def create_dataset_features(input_file: str, output_file: str) -> None:
+
+
+def create_dataset_features(input_file: str, output_file: str, n_processes: int = 126) -> None:
     logger.info("Reading input file...")
     df_ranks = pd.read_csv(input_file, sep=r"\t")
     logger.info("Reading input file completed.")
 
-    feature_extractor = FeatureExtractor()
-
     for f in FEATURE_NAMES:
         df_ranks[f] = None
 
-    for query, group in tqdm(
-        df_ranks.groupby("query", sort=False),
-        total=df_ranks["query"].nunique(),
-        desc="Processing queries",
-        unit="query"
-    ):
-        urls = group["url"].tolist()
-        titles = group["title"].tolist()
-        bodies = group["body"].tolist()
+    groups = [(query, group.copy(), FEATURE_NAMES) for query, group in df_ranks.groupby("query", sort=False)]
+    del df_ranks
 
-        features = feature_extractor.get_features(query, urls, titles, bodies)
+    write_header = True
 
-        for f in FEATURE_NAMES:
-            df_ranks.loc[group.index, f] = features[f]
+    with Pool(processes=n_processes, initializer=init_worker) as pool:
+        for result in tqdm(
+            pool.imap(process_query_group, groups),
+            total=len(groups),
+            desc="Processing queries"
+        ):
+            result[FEATURE_NAMES] = result[FEATURE_NAMES].astype(float)
 
-    df_ranks[FEATURE_NAMES] = df_ranks[FEATURE_NAMES].astype(float)
-    df_ranks = df_ranks.drop(columns=["url", "title", "body"])
+            result.to_csv(
+                output_file,
+                sep="\t",
+                index=False,
+                mode="w" if write_header else "a",
+                header=write_header,
+            )
 
-    df_ranks.to_csv(output_file, sep="\t", index=False)
+            write_header = False
 
 
 
-def preprocess_train_dataset(input_file: str, output_file: str) -> None:
+def preprocess_train_dataset(input_file: str, output_file: str, split: bool, num_queries: int) -> None:
     logger.info("Reading input file...")
     df = pd.read_csv(input_file, sep=r"\t")
     logger.info("Reading input file completed.")
@@ -115,7 +175,7 @@ def preprocess_train_dataset(input_file: str, output_file: str) -> None:
         total=df["query"].nunique(),
         desc="Collecting features"
     ):
-        if len(group) == 11:
+        if len(group) == num_queries:
             grouped.append({
                 "features": group[FEATURE_NAMES].values.tolist(),
                 "labels": group["rank"].tolist()
@@ -132,37 +192,77 @@ def preprocess_train_dataset(input_file: str, output_file: str) -> None:
     dataset = dataset.shuffle(seed=42)
     logger.info("Creating and shuffling dataset completed.")
 
-    logger.info("Splitting the dataset...")
-    train_test = dataset.train_test_split(test_size=0.2)
-    val_test = train_test["test"].train_test_split(test_size=0.5)
-    data_dict = DatasetDict({
-        "train": train_test["train"],
-        "validation": val_test["train"],
-        "test": val_test["test"]
-    })
-    logger.info("Splitting the dataset completed.")
+    if split:
+        logger.info("Splitting the dataset...")
+        validation_test = dataset.train_test_split(test_size=0.5)
+        data_dict = DatasetDict({
+            "validation": validation_test["train"],
+            "test": validation_test["test"]
+        })
+        logger.info("Splitting the dataset completed.")
+    else:
+        data_dict = DatasetDict({"train": dataset})
 
     logger.info("Saving the dataset...")
     data_dict.save_to_disk(output_file)
 
 
 
+
+
+def merge_data_dicts(train_path: str, validation_test_path: str, output_path: str) -> None:
+    logger.info("Reading train dataset...")
+    train_data_dict = load_from_disk(train_path)
+    logger.info("Reading train dataset completed.")
+
+    logger.info("Reading validation/test dataset...")
+    validation_test_data_dict = load_from_disk(validation_test_path)
+    logger.info("Reading validation/test completed.")
+
+    data_dict = DatasetDict({
+        "train": train_data_dict["train"],
+        "validation": validation_test_data_dict["validation"],
+        "test": validation_test_data_dict["test"]
+    })
+
+    data_dict.save_to_disk(output_path)
+
+
+
+
+
 if __name__ == "__main__":
-    # create_train_dataset(
-    #     output_file="msmarco-data/msmarco-doctrain.tsv"
+    # create_train_test_datasets(
+    #     train_output_file="msmarco-data/msmarco-doctrain-train.tsv",
+    #     test_output_file="msmarco-data/msmarco-doctrain-validation-test.tsv"
     # )
     
     # create_dataset_features(
-    #     input_file="msmarco-data/msmarco-doctrain.tsv",
-    #     output_file="msmarco-data/msmarco-doctrain-features.tsv"
+    #     input_file="msmarco-data/msmarco-doctrain-train.tsv",
+    #     output_file="msmarco-data/msmarco-doctrain-train-features.tsv"
+    # )
+
+    create_dataset_features(
+        input_file="msmarco-data/msmarco-doctrain-validation-test.tsv",
+        output_file="msmarco-data/msmarco-doctrain-validation-test-features.tsv"
+    )
+
+    # preprocess_train_dataset(
+    #     input_file="msmarco-data/msmarco-doctrain-train-features.tsv",
+    #     output_file="msmarco-data/msmarco-doctrain-train-tensors",
+    #     split=False,
+    #     num_queries=11,
     # )
 
     # preprocess_train_dataset(
-    #     input_file="test.tsv",
-    #     output_file="msmarco-doctrain-processed"
+    #     input_file="msmarco-data/msmarco-doctrain-validation-test-features.tsv",
+    #     output_file="msmarco-data/msmarco-doctrain-validation-test-tensors",
+    #     split=True,
+    #     num_queries=100
     # )
 
-    preprocess_train_dataset(
-        input_file="msmarco-data/msmarco-doctrain-features.tsv",
-        output_file="msmarco-data/msmarco-doctrain-features-processed"
-    )
+    # merge_data_dicts(
+    #     train_path="msmarco-data/msmarco-doctrain-train-tensors",
+    #     validation_test_path="msmarco-data/msmarco-doctrain-validation-test-tensors",
+    #     output_path="msmarco-data/msmarco-doctrain-tensors"
+    # )
