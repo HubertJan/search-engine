@@ -42,6 +42,8 @@ def search():
         ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
         ranking_model.load_state_dict(torch.load("ranking_model.pth"))
         ranking_model.eval()
+    index_size += sys.getsizeof(embedder._index_embeddings)
+    index_size += sys.getsizeof(ranking_model)
 
     console = Console()
     console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")

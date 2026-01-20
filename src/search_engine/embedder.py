@@ -69,7 +69,7 @@ class Embedder():
             dtype=self.dtype,
             mode="r",
             shape=(num_vectors, self.embed_dim),
-        )
+        ).copy()
 
 
     def create_embeddings_for_index(
