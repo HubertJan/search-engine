@@ -23,21 +23,17 @@ class InvertedIndex:
         self.mm_docs_idx = None
         self.mm_docs = None
 
-
         self._num_documents = 0
-
 
     @property
     def num_documents(self) -> int:
         return self._num_documents
-
 
     @classmethod
     def from_directory(cls, index_directory: str) -> Self:
         inverted_index = cls()
         inverted_index.load_from_directory(index_directory)
         return inverted_index
-
 
     def load_from_directory(self, index_directory: str):
         f_tokens = open(os.path.join(index_directory, "tokens.idx"), "rb")
@@ -66,7 +62,7 @@ class InvertedIndex:
 
             if off + tlen > size:
                 raise ValueError("tokens.idx truncated in token string")
-            token = buf[off:off + tlen].decode()
+            token = buf[off : off + tlen].decode()
             off += tlen
 
             if off + 16 > size:
@@ -96,7 +92,6 @@ class InvertedIndex:
         self.mm_docs = mmap.mmap(f_docs.fileno(), 0, access=mmap.ACCESS_READ)
         f_docs = open(os.path.join(index_directory, "documents.bin"), "rb")
         self.mm_docs = mmap.mmap(f_docs.fileno(), 0, access=mmap.ACCESS_READ)
-
 
     def get_postings(self, token: str):
         if token not in self.tokens:
@@ -136,7 +131,6 @@ class InvertedIndex:
 
         return title, body
 
-
     def get_document(self, doc_idx: int) -> Document:
         if doc_idx < 0 or doc_idx >= self.num_documents:
             raise IndexError("doc_idx out of range")
@@ -144,7 +138,7 @@ class InvertedIndex:
         entry_offset = 4 + doc_idx * 16
         off, length = struct.unpack_from("<QQ", self.mm_docs_idx, entry_offset)
 
-        buf = memoryview(self.mm_docs)[off:off+length]
+        buf = memoryview(self.mm_docs)[off : off + length]
         pos = 0
 
         def read_string() -> str:
@@ -156,7 +150,7 @@ class InvertedIndex:
             if length_s:
                 if pos + length_s > len(buf):
                     raise ValueError("documents.bin truncated in string data")
-                s = buf[pos:pos+length_s].tobytes().decode("utf-8")
+                s = buf[pos : pos + length_s].tobytes().decode("utf-8")
                 pos += length_s
                 return s
             return ""
@@ -177,7 +171,11 @@ class InvertedIndex:
 
                 if pos + stem_len > len(buf):
                     raise ValueError("documents.bin truncated in stem bytes")
-                stem = buf[pos:pos+stem_len].tobytes().decode("utf-8") if stem_len else ""
+                stem = (
+                    buf[pos : pos + stem_len].tobytes().decode("utf-8")
+                    if stem_len
+                    else ""
+                )
                 pos += stem_len
 
                 if pos + 16 > len(buf):
@@ -203,5 +201,5 @@ class InvertedIndex:
             title=title,
             body=body,
             title_tokens=title_tokens,
-            body_tokens=body_tokens
+            body_tokens=body_tokens,
         )

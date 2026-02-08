@@ -20,6 +20,7 @@ def _default_include_dirs() -> list[str]:
     ]
     return [str(p) for p in candidates if p.exists()]
 
+
 ext_modules = [
     Pybind11Extension(
         "persistent_search_engine.se_tokenizer",

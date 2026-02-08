@@ -9,8 +9,8 @@ class LTRModel(nn.Module):
             nn.ReLU(),
             nn.Linear(64, 32),
             nn.ReLU(),
-            nn.Linear(32, 1)
+            nn.Linear(32, 1),
         )
-        
+
     def forward(self, x):
         return self.net(x).squeeze(-1)

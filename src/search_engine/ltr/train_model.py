@@ -8,16 +8,18 @@ from torch.utils.data import TensorDataset, DataLoader
 
 from search_engine.ltr import LTRModel, FEATURE_NAMES
 
+
 def listwise_loss(scores, labels):
     labels_prob = F.softmax(labels, dim=1)
-    pred_prob   = F.log_softmax(scores, dim=1)
+    pred_prob = F.log_softmax(scores, dim=1)
     return -(labels_prob * pred_prob).sum(dim=1).mean()
+
 
 def pairwise_margin_loss(scores, batch_labels, margin=1.0):
     scores = scores.view(-1)
     batch_labels = batch_labels.view(-1)
     pos_idx, neg_idx = torch.where(batch_labels[:, None] < batch_labels[None, :])
-    
+
     if len(pos_idx) > 0:
         pos_scores = scores[pos_idx]
         neg_scores = scores[neg_idx]
@@ -55,7 +57,7 @@ def train_model(
 
         for batch_features, batch_labels in train_loader:
             batch_features = batch_features.to(device)
-            batch_labels   = batch_labels.to(device)
+            batch_labels = batch_labels.to(device)
 
             optimizer.zero_grad()
             loss = loss_function(model(batch_features), batch_labels)
@@ -72,20 +74,20 @@ def train_model(
         with torch.no_grad():
             for batch_features, batch_labels in val_loader:
                 batch_features = batch_features.to(device)
-                batch_labels   = batch_labels.to(device)
+                batch_labels = batch_labels.to(device)
                 loss = loss_function(model(batch_features), batch_labels)
                 total_val_loss += loss.item()
 
         avg_val_loss = total_val_loss / len(val_loader)
 
         print(
-            f"Epoch {epoch+1:03d} | "
+            f"Epoch {epoch + 1:03d} | "
             f"Train: {avg_train_loss:.4f} | "
             f"Val: {avg_val_loss:.4f}"
         )
 
         history.append((epoch + 1, avg_train_loss, avg_val_loss))
-    
+
     if save_path is not None:
         torch.save(model.state_dict(), f"{save_path}.pth")
 
@@ -94,21 +96,21 @@ def train_model(
 
 if __name__ == "__main__":
     logger = logging.getLogger("ModelTraining")
-    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
     data_dict = load_from_disk("msmarco-data/msmarco-doctrain-features-processed")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     logger.info(f"Using device: {device}")
-    logger.info(f"Training on {len(data_dict["train"])} different queries.")
+    logger.info(f"Training on {len(data_dict['train'])} different queries.")
 
     train_features = torch.stack([s["features"] for s in data_dict["train"]])
-    train_labels   = torch.stack([s["labels"] for s in data_dict["train"]])
+    train_labels = torch.stack([s["labels"] for s in data_dict["train"]])
     train_dataset = TensorDataset(train_features, train_labels)
     train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
 
     val_features = torch.stack([s["features"] for s in data_dict["validation"]])
-    val_labels   = torch.stack([s["labels"] for s in data_dict["validation"]])
-    val_dataset  = TensorDataset(val_features, val_labels)
+    val_labels = torch.stack([s["labels"] for s in data_dict["validation"]])
+    val_dataset = TensorDataset(val_features, val_labels)
     val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE, shuffle=False)
 
     history = train_model(
@@ -118,7 +120,7 @@ if __name__ == "__main__":
         learning_rate=5e-5,
         loss_function=pairwise_margin_loss,
         device=device,
-        save_path="ranking_model"
+        save_path="ranking_model",
     )
 
     # with open(LOSS_CSV, "w", newline="") as f:
