@@ -13,7 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "inverted_index.cpp"
+#include "inverted_index_builder.cpp"
 #include "progress.h"
 #include "tokenizer.cpp"
 #include "types.h"
@@ -111,12 +111,8 @@ int count_documents(
         duration_cast<duration<double>>(end_time - start_time).count();
     double final_rate = document_count / total_time;
 
-    cout << "\rCounting documents... (" << document_count << " counted, "
-         << final_rate << " docs/s)\n";
-
     return document_count;
 }
-
 InvertedIndex create_index(
     ifstream &file,
     int num_documents,
