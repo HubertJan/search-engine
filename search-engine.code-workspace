@@ -5,6 +5,7 @@
 		}
 	],
 	"settings": {
+		"editor.formatOnSave": true,
 		"python.analysis.typeCheckingMode": "standard",
 		"cSpell.words": [
 			"distilbert",

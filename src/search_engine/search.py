@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NewType, Self
 
-from index_engine.se_tokenizer import SETokenizer
+from inverted_index.se_tokenizer import SETokenizer
 
 from search_engine.inverted_index import Document, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode

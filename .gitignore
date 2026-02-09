@@ -209,18 +209,17 @@ __marimo__/
 # MacOS file system files
 **.DS_Store
 
-# C++ SearchEngine
-src/persistent_search_engine/build_inverted_index
-src/persistent_search_engine/inverted_index_advanced.cpp
-
 # Search Engine Data
 msmarco-data
 
 # Persistent Index
 index_**
-!src/index_engine
 
 data
 y.txt
 *.sh
 ranking_model.pth
+
+
+# Ignore C++ indexer binary
+build_inverted_index
