@@ -1,6 +1,6 @@
+#include "tokenizer.cpp"
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
-#include "tokenizer.cpp"
 
 namespace py = pybind11;
 

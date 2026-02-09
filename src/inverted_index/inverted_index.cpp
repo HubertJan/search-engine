@@ -27,114 +27,134 @@ struct Document {
     vector<StemmedToken> title_tokens;
     vector<StemmedToken> body_tokens;
 
-    Document(const string& id, const string& url, const string& title, const string& body)
-        : id(id), url(url), title(title), body(body), title_tokens(vector<StemmedToken>()), body_tokens(vector<StemmedToken>()) {}
+    Document(
+        const string &id,
+        const string &url,
+        const string &title,
+        const string &body
+    )
+        : id(id), url(url), title(title), body(body),
+          title_tokens(vector<StemmedToken>()),
+          body_tokens(vector<StemmedToken>()) {
+    }
 };
 
 class InvertedIndex {
-    private:
+  private:
     unordered_map<string, int> token_idxs;
     vector<unordered_map<int, vector<int>>> title_postings;
     vector<unordered_map<int, vector<int>>> body_postings;
-    
+
     ofstream docs_out;
     vector<pair<uint64_t, uint64_t>> doc_offsets;
     int doc_count = 0;
     path base_dir;
-    
-    void write_posting_list(ofstream& postings, const unordered_map<int, vector<int>>& pl) {
+
+    void write_posting_list(
+        ofstream &postings,
+        const unordered_map<int, vector<int>> &pl
+    ) {
         int32_t size = static_cast<int32_t>(pl.size());
-        postings.write((char*)&size, sizeof(size));
-        
-        for (const auto& entry : pl) {
+        postings.write((char *)&size, sizeof(size));
+
+        for (const auto &entry : pl) {
             int32_t docid = entry.first;
-            const auto& positions = entry.second;
+            const auto &positions = entry.second;
             int32_t count = static_cast<int32_t>(positions.size());
-            
-            postings.write((char*)&docid, sizeof(docid));
-            postings.write((char*)&count, sizeof(count));
-            postings.write((char*)positions.data(), count * sizeof(int32_t));
+
+            postings.write((char *)&docid, sizeof(docid));
+            postings.write((char *)&count, sizeof(count));
+            postings.write((char *)positions.data(), count * sizeof(int32_t));
         }
     }
-    
-    void write_string(ofstream& out, const string& s) {
+
+    void write_string(ofstream &out, const string &s) {
         uint32_t len = static_cast<uint32_t>(s.size());
-        out.write((char*)&len, sizeof(len));
-        if (len) out.write(s.data(), len);
+        out.write((char *)&len, sizeof(len));
+        if (len)
+            out.write(s.data(), len);
     }
 
-    void write_stemmed_tokens(ofstream& out, const vector<StemmedToken>& v) {
+    void write_stemmed_tokens(ofstream &out, const vector<StemmedToken> &v) {
         uint32_t count = static_cast<uint32_t>(v.size());
-        out.write(reinterpret_cast<const char*>(&count), sizeof(count));
-    
-        for (const auto& t : v) {
+        out.write(reinterpret_cast<const char *>(&count), sizeof(count));
+
+        for (const auto &t : v) {
             uint32_t stem_len = static_cast<uint32_t>(t.stemmed.size());
-            out.write(reinterpret_cast<const char*>(&stem_len), sizeof(stem_len));
-            if (stem_len) out.write(t.stemmed.data(), stem_len);
-    
+            out.write(
+                reinterpret_cast<const char *>(&stem_len), sizeof(stem_len)
+            );
+            if (stem_len)
+                out.write(t.stemmed.data(), stem_len);
+
             uint64_t start = t.start;
             uint64_t end = t.end;
-            out.write(reinterpret_cast<const char*>(&start), sizeof(start));
-            out.write(reinterpret_cast<const char*>(&end), sizeof(end));
+            out.write(reinterpret_cast<const char *>(&start), sizeof(start));
+            out.write(reinterpret_cast<const char *>(&end), sizeof(end));
         }
     }
 
-
-public:
-    InvertedIndex(const string& index_dir) {
+  public:
+    InvertedIndex(const string &index_dir) {
         base_dir = index_dir;
         std::filesystem::create_directories(base_dir);
         docs_out.open(base_dir / "documents.bin", ios::binary);
         if (!docs_out.is_open()) {
-            cerr << "Failed to open documents.bin for writing in index dir: " << index_dir << "\n";
+            cerr << "Failed to open documents.bin for writing in index dir: "
+                 << index_dir << "\n";
             throw runtime_error("failed to open documents.bin");
         }
     }
-    
+
     // Enable move
-    InvertedIndex(InvertedIndex&& other) noexcept {
-        token_idxs          = std::move(other.token_idxs);
-        title_postings      = std::move(other.title_postings);
-        body_postings       = std::move(other.body_postings);
-        doc_offsets         = std::move(other.doc_offsets);
-        doc_count           = other.doc_count;
-        base_dir            = std::move(other.base_dir);
-        
+    InvertedIndex(InvertedIndex &&other) noexcept {
+        token_idxs = std::move(other.token_idxs);
+        title_postings = std::move(other.title_postings);
+        body_postings = std::move(other.body_postings);
+        doc_offsets = std::move(other.doc_offsets);
+        doc_count = other.doc_count;
+        base_dir = std::move(other.base_dir);
+
         docs_out = std::move(other.docs_out);
     }
-    
-    
+
     ~InvertedIndex() {
-        if (docs_out.is_open()) docs_out.close();
+        if (docs_out.is_open())
+            docs_out.close();
     }
-    
+
     int register_document(
-        const string& id,
-        const string& url,
-        const string& title,
-        const string& body,
-        const vector<StemmedToken>& title_tokens,
-        const vector<StemmedToken>& body_tokens
+        const string &id,
+        const string &url,
+        const string &title,
+        const string &body,
+        const vector<StemmedToken> &title_tokens,
+        const vector<StemmedToken> &body_tokens
     ) {
         uint64_t start = docs_out.tellp();
-        
+
         write_string(docs_out, id);
         write_string(docs_out, url);
         write_string(docs_out, title);
         write_string(docs_out, body);
         write_stemmed_tokens(docs_out, title_tokens);
         write_stemmed_tokens(docs_out, body_tokens);
-        
+
         uint64_t end = docs_out.tellp();
         doc_offsets.emplace_back(start, end - start);
-        
+
         return doc_count++;
     }
-    
-    void add_token(const StemmedToken& token, int doc_idx, int token_position, DocumentField field) {
+
+    void add_token(
+        const StemmedToken &token,
+        int doc_idx,
+        int token_position,
+        DocumentField field
+    ) {
         auto it = token_idxs.find(token.stemmed);
         int token_idx;
-        
+
         if (it == token_idxs.end()) {
             token_idx = token_idxs.size();
             token_idxs[token.stemmed] = token_idx;
@@ -160,7 +180,7 @@ public:
             throw runtime_error("failed to open postings.bin");
         }
 
-        for (const auto& p : token_idxs) {
+        for (const auto &p : token_idxs) {
             uint64_t start = postings.tellp();
 
             const int idx = p.second;
@@ -179,17 +199,17 @@ public:
         }
 
         uint32_t N = dictionary.size();
-        dict_out.write((char*)&N, sizeof(N));
+        dict_out.write((char *)&N, sizeof(N));
 
-        for (const auto& p : dictionary) {
-            const string& token = p.first;
-            const auto& meta = p.second;
+        for (const auto &p : dictionary) {
+            const string &token = p.first;
+            const auto &meta = p.second;
 
             uint16_t len = token.size();
-            dict_out.write((char*)&len, sizeof(len));
+            dict_out.write((char *)&len, sizeof(len));
             dict_out.write(token.data(), len);
-            dict_out.write((char*)&meta.offset, sizeof(meta.offset));
-            dict_out.write((char*)&meta.length, sizeof(meta.length));
+            dict_out.write((char *)&meta.offset, sizeof(meta.offset));
+            dict_out.write((char *)&meta.length, sizeof(meta.length));
         }
         dict_out.close();
 
@@ -200,10 +220,10 @@ public:
         }
 
         uint32_t D = doc_offsets.size();
-        docsidx.write((char*)&D, sizeof(D));
-        for (const auto& p : doc_offsets) {
-            docsidx.write((char*)&p.first, sizeof(p.first));
-            docsidx.write((char*)&p.second, sizeof(p.second));
+        docsidx.write((char *)&D, sizeof(D));
+        for (const auto &p : doc_offsets) {
+            docsidx.write((char *)&p.first, sizeof(p.first));
+            docsidx.write((char *)&p.second, sizeof(p.second));
         }
         docsidx.close();
     }
