@@ -3,16 +3,16 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NewType, Self
 
+from index_engine.se_tokenizer import SETokenizer
+
 from search_engine.inverted_index import Document, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
-
-import se_tokenizer
-
 
 DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
 BodyPosition = NewType("BodyPosition", int)
 Token = NewType("Token", str)
+
 
 @dataclass
 class TokenPostings:
@@ -48,7 +48,7 @@ class DocumentSet:
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
-        tokens = [token.stemmed for token in se_tokenizer.SETokenizer().tokenize(text)]
+        tokens = [token.stemmed for token in SETokenizer().tokenize(text)]
         if len(tokens) == 1:
             token = tokens[0]
             if token not in inverted_index.tokens:
@@ -65,13 +65,13 @@ class DocumentSet:
         else:
             if any(token not in inverted_index.tokens for token in tokens):
                 return cls()
-            
+
             posting_cache = TokenPostings()
             for token in tokens:
                 title_postings, body_postings = inverted_index.get_postings(token)
                 posting_cache.title_postings[token] = title_postings
                 posting_cache.body_postings[token] = body_postings
-            
+
             doc_idxs = {
                 doc
                 for token in tokens
@@ -90,11 +90,10 @@ class DocumentSet:
                     while True:
                         token_doc_positions = [
                             doc_postings[token][doc_idx][position]
-                            if doc_idx in doc_postings[token] and position < len(doc_postings[token][doc_idx])
+                            if doc_idx in doc_postings[token]
+                            and position < len(doc_postings[token][doc_idx])
                             else -1
-                            for (token, position) in zip(
-                                tokens, token_positions
-                            )
+                            for (token, position) in zip(tokens, token_positions)
                         ]
                         if -1 in token_doc_positions:
                             break
@@ -103,9 +102,7 @@ class DocumentSet:
                             token_doc_positions[i] + 1 == token_doc_positions[i + 1]
                             for i in range(len(token_doc_positions) - 1)
                         ):
-                            for token, position in zip(
-                                tokens, token_doc_positions
-                            ):
+                            for token, position in zip(tokens, token_doc_positions):
                                 assert position != -1
                                 postings[doc_idx][field.to_int()].append(position)
                         min_position_token_idx = token_doc_positions.index(

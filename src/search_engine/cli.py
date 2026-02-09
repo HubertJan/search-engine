@@ -1,7 +1,8 @@
-from enum import Enum, auto
 import sys
-import torch
 import time
+from enum import Enum, auto
+
+import torch
 import typer
 from rich.console import Console
 from rich.prompt import Prompt
@@ -9,17 +10,19 @@ from rich.table import Table
 
 from search_engine import search as search_engine
 from search_engine.embedder import Embedder
-from search_engine.ltr import FeatureExtractor, LTRModel, FEATURE_NAMES
 from search_engine.inverted_index import InvertedIndex
+from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
 from search_engine.query_parser import parse_query
 from search_engine.snippeter import Snippeter
+
 
 class SearchMode(Enum):
     CLASSIC = auto()
     EMBEDDING = auto()
 
-INDEX_DIR = "index_small"
-SEARCH_MODE = SearchMode.CLASSIC
+
+INDEX_DIR = "index_msmarco"
+SEARCH_MODE = SearchMode.EMBEDDING
 EMBED_RESULTS = 100
 EMBED_DIM = 64
 NUM_RESULTS = 5
@@ -27,16 +30,14 @@ NUM_RESULTS = 5
 
 app = typer.Typer()
 
+
 @app.command()
 def search():
     inverted_index = InvertedIndex.from_directory(INDEX_DIR)
     index_size = sys.getsizeof(inverted_index.tokens)
     if SEARCH_MODE is SearchMode.EMBEDDING:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        embedder = Embedder(
-            index_path=INDEX_DIR,
-            embed_dim=EMBED_DIM
-        )
+        embedder = Embedder(index_path=INDEX_DIR, embed_dim=EMBED_DIM)
         embedder.load_embeddings_to_memory()
         feature_extractor = FeatureExtractor()
         ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
@@ -46,7 +47,9 @@ def search():
         index_size += sys.getsizeof(ranking_model)
 
     console = Console()
-    console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")
+    console.print(
+        f"[green]Successfully loaded index of size {(index_size / 1000**2):.2f} MB:[/green]"
+    )
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
         query = parse_query(text_query)
@@ -62,11 +65,10 @@ def search():
                 ).materialize()
                 result = list(result.keys())
             elif SEARCH_MODE is SearchMode.EMBEDDING:
-                embed_result = embedder.search(
-                    text_query,
-                    EMBED_RESULTS
-                )
-                docs = [inverted_index.get_document(doc_idx) for doc_idx in embed_result]
+                embed_result = embedder.search(text_query, EMBED_RESULTS)
+                docs = [
+                    inverted_index.get_document(doc_idx) for doc_idx in embed_result
+                ]
                 input_features = feature_extractor.get_feature_tensor(
                     query=text_query,
                     urls=[doc.url for doc in docs],
@@ -77,7 +79,7 @@ def search():
                 with torch.no_grad():
                     scores = ranking_model(input_features)
                     ranked_indices = torch.argsort(scores, descending=True)
-                
+
                 result = [embed_result[i] for i in ranked_indices]
 
             end = time.perf_counter()
@@ -86,8 +88,9 @@ def search():
             console.print(f"[red]Error: {e}[/red]")
             continue
 
-
-        console.print(f"[yellow]Found {len(result)} documents in {end - start:.6f} seconds:[/yellow]")
+        console.print(
+            f"[yellow]Found {len(result)} documents in {end - start:.6f} seconds:[/yellow]"
+        )
         if result:
             table = Table("Document ID", "Title", "URL", "Snippet")
             for i in range(min(NUM_RESULTS, len(result))):

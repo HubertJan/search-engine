@@ -15,6 +15,10 @@
 		],
 		"python.analysis.generateWithTypeAnnotation": true,
 		"python.languageServer": "Pylance",
+		"jupyter.runStartupCommands": [
+			"%load_ext dotenv",
+			"%dotenv -o"
+		],
 		"ruff.interpreter": [
 			"${workspaceFolder}/.venv/bin/python"
 		],
