@@ -12,31 +12,9 @@
 using namespace std;
 using std::filesystem::path;
 
-enum class DocumentField { TITLE, BODY };
-
 struct TokenMeta {
     uint64_t offset;
     uint64_t length;
-};
-
-struct Document {
-    string id;
-    string url;
-    string title;
-    string body;
-    vector<StemmedToken> title_tokens;
-    vector<StemmedToken> body_tokens;
-
-    Document(
-        const string &id,
-        const string &url,
-        const string &title,
-        const string &body
-    )
-        : id(id), url(url), title(title), body(body),
-          title_tokens(vector<StemmedToken>()),
-          body_tokens(vector<StemmedToken>()) {
-    }
 };
 
 class InvertedIndex {
