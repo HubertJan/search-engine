@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "inverted_index.cpp"
+#include "inverted_index_builder.cpp"
 #include "tokenizer.cpp"
 #include "types.h"
 #include "progress.h"
@@ -47,10 +47,10 @@ int count_documents(string filename, high_resolution_clock::time_point start_tim
 }
 
 
-InvertedIndex create_index(ifstream &file, int num_documents, high_resolution_clock::time_point start_time, const string& index_dir) {
+IndexBuilder create_index(ifstream &file, int num_documents, high_resolution_clock::time_point start_time, const string& index_dir) {
     int document_idx = 0;
     string line;
-    InvertedIndex inverted_index(index_dir);
+    IndexBuilder inverted_index(index_dir);
     SETokenizer tokenizer = SETokenizer();
 
     Progress progress(num_documents, "Tokenizing documents");
@@ -107,7 +107,7 @@ int main(int argc, char* argv[]) {
     double counting_total_time = duration_cast<duration<double>>(counting_end_time - counting_start_time).count();
 
     auto tokenization_start_time = high_resolution_clock::now();
-    InvertedIndex inverted_index = create_index(file, num_documents, tokenization_start_time, index_dir);
+    IndexBuilder inverted_index = create_index(file, num_documents, tokenization_start_time, index_dir);
     auto tokenization_end_time = high_resolution_clock::now();
     double tokenization_total_time = duration_cast<duration<double>>(tokenization_end_time - tokenization_start_time).count();
 

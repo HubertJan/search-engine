@@ -1,210 +1,156 @@
-#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "types.h"
 
-using namespace std;
 using std::filesystem::path;
 
-enum class DocumentField { TITLE, BODY };
-
-struct TokenMeta {
-    uint64_t offset;
-    uint64_t length;
-};
-
-struct Document {
-    string id;
-    string url;
-    string title;
-    string body;
-    vector<StemmedToken> title_tokens;
-    vector<StemmedToken> body_tokens;
-
-    Document(const string& id, const string& url, const string& title, const string& body)
-        : id(id), url(url), title(title), body(body), title_tokens(vector<StemmedToken>()), body_tokens(vector<StemmedToken>()) {}
-};
-
 class InvertedIndex {
-    private:
-    unordered_map<string, int> token_idxs;
-    vector<unordered_map<int, vector<int>>> title_postings;
-    vector<unordered_map<int, vector<int>>> body_postings;
-    
-    ofstream docs_out;
-    vector<pair<uint64_t, uint64_t>> doc_offsets;
-    int doc_count = 0;
+private:
     path base_dir;
-    
-    void write_posting_list(ofstream& postings, const unordered_map<int, vector<int>>& pl) {
-        int32_t size = static_cast<int32_t>(pl.size());
-        postings.write((char*)&size, sizeof(size));
-        
-        for (const auto& entry : pl) {
-            int32_t docid = entry.first;
-            const auto& positions = entry.second;
-            int32_t count = static_cast<int32_t>(positions.size());
-            
-            postings.write((char*)&docid, sizeof(docid));
-            postings.write((char*)&count, sizeof(count));
-            postings.write((char*)positions.data(), count * sizeof(int32_t));
-        }
-    }
-    
-    void write_string(ofstream& out, const string& s) {
-        uint32_t len = static_cast<uint32_t>(s.size());
-        out.write((char*)&len, sizeof(len));
-        if (len) out.write(s.data(), len);
+    std::unordered_map<std::string, ByteRange> token_ranges;
+    std::vector<ByteRange> document_token_ranges;
+    std::vector<ByteRange> document_ranges;
+
+    std::ifstream postings_in;
+    std::ifstream document_tokens_in;
+    std::ifstream documents_in;
+
+    template<typename T>
+    std::vector<T> read_vector(std::istream& in, size_t count) {
+        std::vector<T> vec(count);
+        if (count)
+            in.read(reinterpret_cast<char*>(vec.data()), count * sizeof(T));
+        return vec;
     }
 
-    void write_stemmed_tokens(ofstream& out, const vector<StemmedToken>& v) {
-        uint32_t count = static_cast<uint32_t>(v.size());
-        out.write(reinterpret_cast<const char*>(&count), sizeof(count));
-    
-        for (const auto& t : v) {
-            uint32_t stem_len = static_cast<uint32_t>(t.stemmed.size());
-            out.write(reinterpret_cast<const char*>(&stem_len), sizeof(stem_len));
-            if (stem_len) out.write(t.stemmed.data(), stem_len);
-    
-            uint64_t start = t.start;
-            uint64_t end = t.end;
-            out.write(reinterpret_cast<const char*>(&start), sizeof(start));
-            out.write(reinterpret_cast<const char*>(&end), sizeof(end));
+    void load_token_index() {
+        std::ifstream in(base_dir / "tokens.idx", std::ios::binary);
+        if (!in) throw std::runtime_error("Cannot open tokens.idx");
+
+        uint32_t N;
+        in.read(reinterpret_cast<char*>(&N), sizeof(N));
+
+        for (uint32_t i = 0; i < N; ++i) {
+            uint16_t len;
+            in.read(reinterpret_cast<char*>(&len), sizeof(len));
+
+            std::string token(len, '\0');
+            in.read(token.data(), len);
+
+            ByteRange r;
+            in.read(reinterpret_cast<char*>(&r.offset), sizeof(r.offset));
+            in.read(reinterpret_cast<char*>(&r.length), sizeof(r.length));
+
+            token_ranges.emplace(std::move(token), r);
         }
+    }
+
+    void load_index(const std::string& filename, std::vector<ByteRange>& ranges) {
+        std::ifstream in(base_dir / filename, std::ios::binary);
+        if (!in) throw std::runtime_error("Cannot open " + filename);
+
+        uint32_t count;
+        in.read(reinterpret_cast<char*>(&count), sizeof(count));
+        ranges.resize(count);
+
+        for (auto& r : ranges) {
+            in.read(reinterpret_cast<char*>(&r.offset), sizeof(r.offset));
+            in.read(reinterpret_cast<char*>(&r.length), sizeof(r.length));
+        }
+    }
+
+    std::unordered_map<int, std::vector<int>> read_posting_list(std::ifstream& in) {
+        std::unordered_map<int, std::vector<int>> pl;
+        int32_t doc_count;
+        in.read(reinterpret_cast<char*>(&doc_count), sizeof(doc_count));
+
+        for (int32_t i = 0; i < doc_count; ++i) {
+            int32_t docid, pos_count;
+            in.read(reinterpret_cast<char*>(&docid), sizeof(docid));
+            in.read(reinterpret_cast<char*>(&pos_count), sizeof(pos_count));
+            pl[docid] = read_vector<int32_t>(in, pos_count);
+        }
+
+        return pl;
+    }
+
+    std::string read_string(std::ifstream& in) {
+        uint32_t len;
+        in.read(reinterpret_cast<char*>(&len), sizeof(len));
+        if (len == 0) return {};
+        std::string s(len, '\0');
+        in.read(s.data(), len);
+        return s;
+    }
+
+    std::vector<StemmedToken> read_tokens(std::ifstream& in) {
+        uint32_t count;
+        in.read(reinterpret_cast<char*>(&count), sizeof(count));
+        std::vector<StemmedToken> tokens(count);
+
+        for (auto& t : tokens) {
+            uint32_t stem_len;
+            in.read(reinterpret_cast<char*>(&stem_len), sizeof(stem_len));
+            t.stemmed.resize(stem_len);
+            if (stem_len) in.read(t.stemmed.data(), stem_len);
+            in.read(reinterpret_cast<char*>(&t.start), sizeof(t.start));
+            in.read(reinterpret_cast<char*>(&t.end), sizeof(t.end));
+        }
+
+        return tokens;
     }
 
 
 public:
-    InvertedIndex(const string& index_dir) {
-        base_dir = index_dir;
-        std::filesystem::create_directories(base_dir);
-        docs_out.open(base_dir / "documents.bin", ios::binary);
-        if (!docs_out.is_open()) {
-            cerr << "Failed to open documents.bin for writing in index dir: " << index_dir << "\n";
-            throw runtime_error("failed to open documents.bin");
-        }
-    }
-    
-    // Enable move
-    InvertedIndex(InvertedIndex&& other) noexcept {
-        token_idxs          = std::move(other.token_idxs);
-        title_postings      = std::move(other.title_postings);
-        body_postings       = std::move(other.body_postings);
-        doc_offsets         = std::move(other.doc_offsets);
-        doc_count           = other.doc_count;
-        base_dir            = std::move(other.base_dir);
-        
-        docs_out = std::move(other.docs_out);
-    }
-    
-    
-    ~InvertedIndex() {
-        if (docs_out.is_open()) docs_out.close();
-    }
-    
-    int register_document(
-        const string& id,
-        const string& url,
-        const string& title,
-        const string& body,
-        const vector<StemmedToken>& title_tokens,
-        const vector<StemmedToken>& body_tokens
-    ) {
-        uint64_t start = docs_out.tellp();
-        
-        write_string(docs_out, id);
-        write_string(docs_out, url);
-        write_string(docs_out, title);
-        write_string(docs_out, body);
-        write_stemmed_tokens(docs_out, title_tokens);
-        write_stemmed_tokens(docs_out, body_tokens);
-        
-        uint64_t end = docs_out.tellp();
-        doc_offsets.emplace_back(start, end - start);
-        
-        return doc_count++;
-    }
-    
-    void add_token(const StemmedToken& token, int doc_idx, int token_position, DocumentField field) {
-        auto it = token_idxs.find(token.stemmed);
-        int token_idx;
-        
-        if (it == token_idxs.end()) {
-            token_idx = token_idxs.size();
-            token_idxs[token.stemmed] = token_idx;
-            title_postings.emplace_back();
-            body_postings.emplace_back();
-        } else {
-            token_idx = it->second;
-        }
+    InvertedIndex(const std::string& index_dir) : base_dir(index_dir) {
+        load_token_index();
+        load_index("documents.idx", document_ranges);
+        load_index("document_tokens.idx", document_token_ranges);
 
-        if (field == DocumentField::TITLE) {
-            title_postings[token_idx][doc_idx].push_back(token_position);
-        } else {
-            body_postings[token_idx][doc_idx].push_back(token_position);
-        }
+        postings_in.open(base_dir / "postings.bin", std::ios::binary);
+        document_tokens_in.open(base_dir / "document_tokens.bin", std::ios::binary);
+        documents_in.open(base_dir / "documents.bin", std::ios::binary);
+
+        if (!postings_in || !document_tokens_in || !documents_in)
+            throw std::runtime_error("Cannot open one or more binary data files");
     }
 
-    void persist_to_disk() {
-        // write postings.bin and build dictionary with offsets
-        unordered_map<string, TokenMeta> dictionary;
-        ofstream postings(base_dir / "postings.bin", ios::binary);
-        if (!postings.is_open()) {
-            cerr << "Failed to open postings.bin for writing\n";
-            throw runtime_error("failed to open postings.bin");
-        }
+    size_t document_count() const {
+        return document_ranges.size();
+    }
 
-        for (const auto& p : token_idxs) {
-            uint64_t start = postings.tellp();
+    std::optional<PostingLists> get_postings(const std::string& token) {
+        auto it = token_ranges.find(token);
+        if (it == token_ranges.end()) return std::nullopt;
 
-            const int idx = p.second;
-            write_posting_list(postings, title_postings[idx]);
-            write_posting_list(postings, body_postings[idx]);
+        postings_in.seekg(it->second.offset);
+        return PostingLists{read_posting_list(postings_in), read_posting_list(postings_in)};
+    }
 
-            uint64_t end = postings.tellp();
-            dictionary[p.first] = {start, end - start};
-        }
-        postings.close();
+    std::optional<DocumentTokens> get_document_tokens(int docid) {
+        if (docid < 0 || docid >= (int)document_token_ranges.size()) return std::nullopt;
 
-        ofstream dict_out(base_dir / "tokens.idx", ios::binary);
-        if (!dict_out.is_open()) {
-            cerr << "Failed to open tokens.idx for writing\n";
-            throw runtime_error("failed to open tokens.idx");
-        }
+        const auto& r = document_token_ranges[docid];
+        document_tokens_in.seekg(r.offset);
 
-        uint32_t N = dictionary.size();
-        dict_out.write((char*)&N, sizeof(N));
+        return DocumentTokens{read_tokens(document_tokens_in), read_tokens(document_tokens_in)};
+    }
 
-        for (const auto& p : dictionary) {
-            const string& token = p.first;
-            const auto& meta = p.second;
+    std::optional<Document> get_document(int docid) {
+        if (docid < 0 || docid >= (int)document_ranges.size()) return std::nullopt;
 
-            uint16_t len = token.size();
-            dict_out.write((char*)&len, sizeof(len));
-            dict_out.write(token.data(), len);
-            dict_out.write((char*)&meta.offset, sizeof(meta.offset));
-            dict_out.write((char*)&meta.length, sizeof(meta.length));
-        }
-        dict_out.close();
+        const auto& r = document_ranges[docid];
+        documents_in.seekg(r.offset);
 
-        ofstream docsidx(base_dir / "documents.idx", ios::binary);
-        if (!docsidx.is_open()) {
-            cerr << "Failed to open documents.idx for writing\n";
-            throw runtime_error("failed to open documents.idx");
-        }
-
-        uint32_t D = doc_offsets.size();
-        docsidx.write((char*)&D, sizeof(D));
-        for (const auto& p : doc_offsets) {
-            docsidx.write((char*)&p.first, sizeof(p.first));
-            docsidx.write((char*)&p.second, sizeof(p.second));
-        }
-        docsidx.close();
+        return Document{read_string(documents_in), read_string(documents_in),
+                        read_string(documents_in), read_string(documents_in)};
     }
 };
