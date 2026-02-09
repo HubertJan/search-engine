@@ -23,8 +23,8 @@ def _default_include_dirs() -> list[str]:
 
 ext_modules = [
     Pybind11Extension(
-        "index_engine.se_tokenizer",
-        ["src/index_engine/py_tokenizer.cpp"],
+        "inverted_index.se_tokenizer",
+        ["src/inverted_index/py_tokenizer.cpp"],
         libraries=["stemmer"],
         library_dirs=_default_lib_dirs(),
         include_dirs=_default_include_dirs(),
