@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "inverted_index.cpp"
+#include "inverted_index_builder.cpp"
 #include "progress.h"
 #include "tokenizer.cpp"
 #include "types.h"
