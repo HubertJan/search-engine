@@ -220,7 +220,7 @@ msmarco-data
 index_**
 !src/index_engine
 
-test.tsv
+data
 y.txt
 *.sh
 ranking_model.pth

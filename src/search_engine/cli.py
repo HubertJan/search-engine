@@ -1,7 +1,8 @@
-from enum import Enum, auto
 import sys
-import torch
 import time
+from enum import Enum, auto
+
+import torch
 import typer
 from rich.console import Console
 from rich.prompt import Prompt
@@ -9,8 +10,8 @@ from rich.table import Table
 
 from search_engine import search as search_engine
 from search_engine.embedder import Embedder
-from search_engine.ltr import FeatureExtractor, LTRModel, FEATURE_NAMES
 from search_engine.inverted_index import InvertedIndex
+from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
 from search_engine.query_parser import parse_query
 from search_engine.snippeter import Snippeter
 
@@ -42,8 +43,8 @@ def search():
         ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
         ranking_model.load_state_dict(torch.load("ranking_model.pth"))
         ranking_model.eval()
-    index_size += sys.getsizeof(embedder._index_embeddings)
-    index_size += sys.getsizeof(ranking_model)
+        index_size += sys.getsizeof(embedder._index_embeddings)
+        index_size += sys.getsizeof(ranking_model)
 
     console = Console()
     console.print(
