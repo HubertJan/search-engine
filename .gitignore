@@ -219,3 +219,7 @@ data
 y.txt
 *.sh
 ranking_model.pth
+
+
+# Ignore C++ indexer binary
+build_inverted_index
