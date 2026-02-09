@@ -18,8 +18,8 @@ class SearchMode(Enum):
     CLASSIC = auto()
     EMBEDDING = auto()
 
-INDEX_DIR = "index_msmarco"
-SEARCH_MODE = SearchMode.EMBEDDING
+INDEX_DIR = "index_small"
+SEARCH_MODE = SearchMode.CLASSIC
 EMBED_RESULTS = 100
 EMBED_DIM = 64
 NUM_RESULTS = 5
@@ -42,8 +42,8 @@ def search():
         ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
         ranking_model.load_state_dict(torch.load("ranking_model.pth"))
         ranking_model.eval()
-    index_size += sys.getsizeof(embedder._index_embeddings)
-    index_size += sys.getsizeof(ranking_model)
+        index_size += sys.getsizeof(embedder._index_embeddings)
+        index_size += sys.getsizeof(ranking_model)
 
     console = Console()
     console.print(f"[green]Successfully loaded index of size {(index_size / 1000 ** 2):.2f} MB:[/green]")

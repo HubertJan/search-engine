@@ -219,7 +219,7 @@ msmarco-data
 # Persistent Index
 index_**
 
-test.tsv
+data
 y.txt
 *.sh
 ranking_model.pth
