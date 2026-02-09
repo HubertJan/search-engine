@@ -227,4 +227,46 @@ class InvertedIndex {
         }
         docsidx.close();
     }
+
+    size_t estimate_memory_usage() const {
+        size_t total = 0;
+
+        // token_idxs: map overhead + strings
+        total += token_idxs.size() * (sizeof(string) + sizeof(int) + 32);
+        for (const auto &p : token_idxs) {
+            total += p.first.capacity();
+        }
+
+        // postings lists
+        for (const auto &pl : title_postings) {
+            total += pl.size() * (sizeof(int) + sizeof(vector<int>) + 32);
+            for (const auto &entry : pl) {
+                total += entry.second.capacity() * sizeof(int);
+            }
+        }
+
+        for (const auto &pl : body_postings) {
+            total += pl.size() * (sizeof(int) + sizeof(vector<int>) + 32);
+            for (const auto &entry : pl) {
+                total += entry.second.capacity() * sizeof(int);
+            }
+        }
+
+        // doc_offsets
+        total += doc_offsets.capacity() * sizeof(pair<uint64_t, uint64_t>);
+
+        return total;
+    }
+
+    void reset_index() {
+        token_idxs.clear();
+        title_postings.clear();
+        body_postings.clear();
+        doc_offsets.clear();
+        doc_count = 0;
+    }
+
+    int get_doc_count() const {
+        return doc_count;
+    }
 };
