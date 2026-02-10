@@ -25,8 +25,8 @@ class InvertedIndex:
     """Python wrapper around the C++ InvertedIndex with compatible API."""
 
     def __init__(self):
-        self._cpp_index = None
-        self._tokens_cache = None
+        self._cpp_index: CppInvertedIndex | None = None
+        self._tokens_cache: _TokenChecker | None = None
 
     @property
     def num_documents(self) -> int:
