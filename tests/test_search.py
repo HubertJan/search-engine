@@ -1,21 +1,29 @@
 import pytest
 
 import search_engine.search as search
+from inverted_index import build_tiered_index
 from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import AndNode, NotNode, OrNode, TextNode
 
 
 @pytest.fixture(scope="module")
 def inverted_index():
-    return InvertedIndex.from_directory(index_directory="data/tiny_index_cpp/tier_1")
+    result = build_tiered_index(
+        filename="/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny.txt",
+        index_dir="/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny_index_cpp",
+        percentiles=[],
+        verbose=False,
+    )
+    assert len(result.tier_paths) == 1
+    tier_path = result.tier_paths[0]
+    return InvertedIndex.from_directory(index_directory=tier_path)
 
 
 def test_simple_search(inverted_index):
-    query = TextNode(text="example")
+    query = TextNode(text="Pressphoto")
     result = search.search(inverted_index, query)
     assert result.materialize() == {
-        "D1311240": ([], [172, 1902]),
-        "D1281784": ([], [38, 114]),
+        "D2147834": ([], [30]),
     }
 
 

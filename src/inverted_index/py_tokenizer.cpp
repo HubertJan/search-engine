@@ -8,9 +8,15 @@ PYBIND11_MODULE(se_tokenizer, m) {
     m.doc() = "Python bindings for SETokenizer";
 
     py::class_<StemmedToken>(m, "StemmedToken")
-        .def_readonly("stemmed", &StemmedToken::stemmed)
-        .def_readonly("start", &StemmedToken::start)
-        .def_readonly("end", &StemmedToken::end);
+        .def(py::init<>())
+        .def_readwrite("stemmed", &StemmedToken::stemmed)
+        .def_readwrite("start", &StemmedToken::start)
+        .def_readwrite("end", &StemmedToken::end)
+        .def("__repr__", [](const StemmedToken &t) {
+            return "<StemmedToken stemmed='" + t.stemmed +
+                   "' start=" + std::to_string(t.start) +
+                   " end=" + std::to_string(t.end) + ">";
+        });
 
     py::class_<SETokenizer>(m, "SETokenizer")
         .def(py::init<>())
