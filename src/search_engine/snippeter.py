@@ -1,10 +1,10 @@
-from enum import StrEnum
 import re
+from enum import StrEnum
+
+from inverted_index.se_tokenizer import SETokenizer
 
 from search_engine.inverted_index import Document
 from search_engine.query_parser import Node, TextNode
-
-import se_tokenizer
 
 
 class EndType(StrEnum):
@@ -32,7 +32,7 @@ def collect_texts(node: Node) -> list[str]:
 class Snippeter:
     def __init__(self, query: Node, window_size: int = 250):
         self.window_size = window_size
-        self.tokenizer = se_tokenizer.SETokenizer()
+        self.tokenizer = SETokenizer()
         self.raw_terms: list[str] = collect_texts(query)
         self.stemmed_queries: list[list[str]] = [
             [token.stemmed for token in self.tokenizer.tokenize(raw_term)]
@@ -95,13 +95,11 @@ class Snippeter:
         highlight_tokens = set()
         for tokenized_term in self.stemmed_queries:
             if len(tokenized_term) == 1:
-                highlight_tokens.update(
-                    {
-                        (word_start - offset, word_end - offset)
-                        for stemmed_token, word_start, word_end in target_tokens
-                        if stemmed_token in tokenized_term
-                    }
-                )
+                highlight_tokens.update({
+                    (word_start - offset, word_end - offset)
+                    for stemmed_token, word_start, word_end in target_tokens
+                    if stemmed_token in tokenized_term
+                })
             else:
                 term_len = len(tokenized_term)
                 target_len = len(target_tokens)
@@ -110,14 +108,12 @@ class Snippeter:
                     if [
                         token[0] for token in target_tokens[i : i + term_len]
                     ] == tokenized_term:
-                        highlight_tokens.update(
-                            {
-                                (word_start - offset, word_end - offset)
-                                for _, word_start, word_end in target_tokens[
-                                    i : i + term_len
-                                ]
-                            }
-                        )
+                        highlight_tokens.update({
+                            (word_start - offset, word_end - offset)
+                            for _, word_start, word_end in target_tokens[
+                                i : i + term_len
+                            ]
+                        })
 
         highlight_tokens = [
             highlight_token

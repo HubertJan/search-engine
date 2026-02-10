@@ -1,10 +1,8 @@
 import torch
-
+from inverted_index.se_tokenizer import SETokenizer
 from rank_bm25 import BM25Okapi
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-
-import se_tokenizer
 
 FEATURE_NAMES = [
     "bm25_url",
@@ -25,7 +23,7 @@ FEATURE_NAMES = [
 
 class FeatureExtractor:
     def __init__(self):
-        self.tokenizer = se_tokenizer.SETokenizer()
+        self.tokenizer = SETokenizer()
 
     def get_features(
         self, query: str, urls: list[str], titles: list[str], bodies: list[str]
