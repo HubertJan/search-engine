@@ -10,12 +10,7 @@
 #include "types.h"
 
 using namespace std;
-using std::filesystem::path;
-
-struct TokenMeta {
-    uint64_t offset;
-    uint64_t length;
-};
+namespace fs = std::filesystem;
 
 class InvertedIndex {
   private:
@@ -26,7 +21,7 @@ class InvertedIndex {
     ofstream docs_out;
     vector<pair<uint64_t, uint64_t>> doc_offsets;
     int doc_count = 0;
-    path base_dir;
+    fs::path base_dir;
 
     void write_posting_list(
         ofstream &postings,
@@ -75,7 +70,7 @@ class InvertedIndex {
   public:
     InvertedIndex(const string &index_dir) {
         base_dir = index_dir;
-        std::filesystem::create_directories(base_dir);
+        fs::create_directories(base_dir);
         docs_out.open(base_dir / "documents.bin", ios::binary);
         if (!docs_out.is_open()) {
             cerr << "Failed to open documents.bin for writing in index dir: "
@@ -151,7 +146,7 @@ class InvertedIndex {
 
     void persist_to_disk() {
         // write postings.bin and build dictionary with offsets
-        unordered_map<string, TokenMeta> dictionary;
+        unordered_map<string, ByteRange> dictionary;
         ofstream postings(base_dir / "postings.bin", ios::binary);
         if (!postings.is_open()) {
             cerr << "Failed to open postings.bin for writing\n";
