@@ -174,3 +174,59 @@ class InvertedIndex {
         };
     }
 };
+
+
+int main(int argc, char* argv[]) {
+    using clock = std::chrono::steady_clock;
+    using ms = std::chrono::milliseconds;
+
+    if (argc < 3) {
+        std::cerr << "Usage: " << argv[0] << " <index directory> <token>" << "\n";
+        return 1;
+    }
+
+    std::string index_dir = argv[1];
+    std::string token = argv[2];
+
+    // --- Measure index creation ---
+    auto t_index_start = clock::now();
+    InvertedIndex index(index_dir);
+    auto t_index_end = clock::now();
+
+    // --- Measure query serving ---
+    auto t_query_start = clock::now();
+
+    auto postings_opt = index.get_postings(token);
+
+    if (postings_opt) {
+        PostingLists& postings = *postings_opt;
+        for (auto& [docid, positions] : postings.title) {
+            auto doc_opt = index.get_document(docid);
+            if (doc_opt) {
+                Document& doc = *doc_opt;
+                std::cout << doc.title << "\n";
+            }
+        }
+        for (auto& [docid, positions] : postings.body) {
+            auto doc_opt = index.get_document(docid);
+            if (doc_opt) {
+                Document& doc = *doc_opt;
+                std::cout << doc.title << "\n";
+            }
+        }
+    } else {
+        std::cout << "Token not in index.\n";
+    }
+
+    auto t_query_end = clock::now();
+
+    // --- Print results ---
+    auto index_time = std::chrono::duration_cast<ms>(t_index_end - t_index_start).count();
+    auto query_time = std::chrono::duration_cast<ms>(t_query_end - t_query_start).count();
+
+    std::cout << "\n=== Timing ===\n";
+    std::cout << "Index creation: " << index_time << " ms\n";
+    std::cout << "Query serving:  " << query_time << " ms\n";
+
+    return 0;
+}

@@ -14,10 +14,16 @@ endif
 SRC := build_inverted_index.cpp
 TARGET := build_inverted_index
 
-all: $(TARGET)
+IDX_SRC := inverted_index.cpp
+IDX_TARGET := inverted_index
+
+all: $(TARGET) $(IDX_TARGET)
 
 # Main executable
 $(TARGET): $(SRC)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+
+$(IDX_TARGET): $(IDX_SRC)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
 clean:
