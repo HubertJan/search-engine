@@ -23,10 +23,7 @@ using namespace std;
 using namespace std::chrono;
 namespace fs = std::filesystem;
 
-int count_documents(
-    string filename,
-    high_resolution_clock::time_point start_time
-) {
+int count_documents(string filename, bool verbose) {
     ifstream file(filename);
     if (!file.is_open()) {
         cerr << "Failed to open file.\n";
@@ -35,9 +32,11 @@ int count_documents(
 
     string line;
     int document_count = 0;
+    auto start_time = high_resolution_clock::now();
+
     while (getline(file, line)) {
         ++document_count;
-        if (document_count % 10000 == 0) {
+        if (verbose && document_count % 10000 == 0) {
             auto current_time = high_resolution_clock::now();
             double elapsed_seconds =
                 duration_cast<duration<double>>(current_time - start_time)
@@ -50,11 +49,6 @@ int count_documents(
     }
 
     file.close();
-    auto end_time = high_resolution_clock::now();
-    double total_time =
-        duration_cast<duration<double>>(end_time - start_time).count();
-    double final_rate = document_count / total_time;
-
     return document_count;
 }
 InvertedIndexBuilder create_index(
@@ -106,11 +100,15 @@ InvertedIndexBuilder create_index(
 void merge_indices(
     const vector<string> &partial_index_dirs,
     const string &final_index_dir,
-    const set<int> &doc_ids_to_include
+    const set<int> &doc_ids_to_include,
+    bool verbose
 ) {
-    cout << "\nMerging " << partial_index_dirs.size() << " partial indices..."
-         << endl;
-    cout << "Including " << doc_ids_to_include.size() << " documents" << endl;
+    if (verbose) {
+        cout << "\nMerging " << partial_index_dirs.size()
+             << " partial indices..." << endl;
+        cout << "Including " << doc_ids_to_include.size() << " documents"
+             << endl;
+    }
 
     std::filesystem::create_directory(final_index_dir);
 
@@ -499,43 +497,28 @@ void merge_indices(
     final_postings.close();
     final_tokens_idx.close();
 
-    cout << "Merge complete! Final index written to " << final_index_dir
-         << endl;
-    cout << "Total unique tokens: " << num_unique_tokens << endl;
+    if (verbose) {
+        cout << "Merge complete! Final index written to " << final_index_dir
+             << endl;
+        cout << "Total unique tokens: " << num_unique_tokens << endl;
+    }
 }
 
-int main(int argc, char *argv[]) {
-    if (argc < 3) {
-        cerr << "Usage: " << argv[0] << " <filename> <index directory> "
-             << "[max_memory_mb]\n";
-        return 1;
-    }
-    string filename = argv[1];
-    string index_dir = argv[2];
+struct PartialIndicesResult {
+    vector<string> partial_index_dirs;
+    BM25Stats bm25_stats;
+};
 
-    // Default to 500MB, or use provided value
-    size_t max_memory_bytes = 500 * 1024 * 1024;
-    if (argc >= 4) {
-        max_memory_bytes = static_cast<size_t>(stoi(argv[3])) * 1024 * 1024;
-    }
-
-    cout << "Building index with memory limit: "
-         << (max_memory_bytes / (1024 * 1024)) << " MB" << endl;
-
-    auto counting_start_time = high_resolution_clock::now();
-    int num_documents = count_documents(filename, counting_start_time);
-    auto counting_end_time = high_resolution_clock::now();
-    double counting_total_time =
-        duration_cast<duration<double>>(counting_end_time - counting_start_time)
-            .count();
-
-    // Build partial indices
-    auto tokenization_start_time = high_resolution_clock::now();
-
+PartialIndicesResult build_partial_indices(
+    const string &filename,
+    const string &index_dir,
+    int num_documents,
+    size_t max_memory_bytes,
+    bool verbose
+) {
     ifstream file(filename);
     if (!file.is_open()) {
-        cerr << "Failed to open file.\n";
-        return 1;
+        throw runtime_error("Failed to open file: " + filename);
     }
 
     vector<string> partial_index_dirs;
@@ -555,7 +538,7 @@ int main(int argc, char *argv[]) {
     auto inverted_index =
         make_unique<InvertedIndexBuilder>(current_partial_dir);
 
-    Progress progress(num_documents, "Tokenizing documents");
+    Progress progress(num_documents, "Tokenizing documents", verbose);
 
     while (getline(file, line)) {
         stringstream ss(line);
@@ -609,10 +592,13 @@ int main(int argc, char *argv[]) {
         // Check memory usage
         size_t current_memory = inverted_index->estimate_memory_usage();
         if (current_memory >= max_memory_bytes) {
-            cout << "\nMemory limit reached ("
-                 << (current_memory / (1024 * 1024)) << " MB). "
-                 << "Writing partial index " << partial_index_count << " with "
-                 << inverted_index->get_doc_count() << " documents..." << endl;
+            if (verbose) {
+                cout << "\nMemory limit reached ("
+                     << (current_memory / (1024 * 1024)) << " MB). "
+                     << "Writing partial index " << partial_index_count
+                     << " with " << inverted_index->get_doc_count()
+                     << " documents..." << endl;
+            }
 
             inverted_index->persist_to_disk();
             partial_index_dirs.push_back(current_partial_dir);
@@ -628,32 +614,45 @@ int main(int argc, char *argv[]) {
 
     // Persist final partial index if it has documents
     if (inverted_index->get_doc_count() > 0) {
-        cout << "\nWriting final partial index " << partial_index_count
-             << " with " << inverted_index->get_doc_count() << " documents..."
-             << endl;
+        if (verbose) {
+            cout << "\nWriting final partial index " << partial_index_count
+                 << " with " << inverted_index->get_doc_count()
+                 << " documents..." << endl;
+        }
         inverted_index->persist_to_disk();
         partial_index_dirs.push_back(current_partial_dir);
     }
 
     file.close();
 
-    auto tokenization_end_time = high_resolution_clock::now();
-    double tokenization_total_time =
-        duration_cast<duration<double>>(
-            tokenization_end_time - tokenization_start_time
-        )
-            .count();
+    return {partial_index_dirs, bm25_stats};
+}
 
-    // Compute BM25 scores and determine hot/cold split
-    cout << "\nComputing BM25 scores for tiered indexing..." << endl;
-    auto bm25_start_time = high_resolution_clock::now();
+struct HotColdSplit {
+    set<int> hot_doc_ids;
+    set<int> cold_doc_ids;
+};
 
-    bm25_stats.compute_avg_doc_length();
-    cout << "Average document length: " << bm25_stats.avg_doc_length << endl;
+HotColdSplit determine_hot_cold_split(
+    const BM25Stats &bm25_stats,
+    int num_documents,
+    bool verbose
+) {
+    if (verbose) {
+        cout << "\nComputing BM25 scores for tiered indexing..." << endl;
+    }
+
+    BM25Stats stats_copy = bm25_stats;
+    stats_copy.compute_avg_doc_length();
+
+    if (verbose) {
+        cout << "Average document length: " << stats_copy.avg_doc_length
+             << endl;
+    }
 
     vector<pair<int, double>> doc_scores; // (doc_id, bm25_score)
     for (int doc_id = 0; doc_id < num_documents; doc_id++) {
-        double score = compute_bm25_score(doc_id, bm25_stats);
+        double score = compute_bm25_score(doc_id, stats_copy);
         doc_scores.emplace_back(doc_id, score);
     }
 
@@ -679,84 +678,169 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    if (verbose) {
+        cout << "BM25 computation complete." << endl;
+        cout << "Hot index: " << hot_doc_ids.size() << " documents" << endl;
+        cout << "Cold index: " << cold_doc_ids.size() << " documents" << endl;
+        cout << "99th percentile threshold: "
+             << doc_scores[hot_doc_count - 1].second << endl;
+    }
+
+    return {hot_doc_ids, cold_doc_ids};
+}
+
+void merge_hot_cold_indices(
+    const vector<string> &partial_index_dirs,
+    const string &index_dir,
+    const set<int> &hot_doc_ids,
+    const set<int> &cold_doc_ids,
+    bool verbose
+) {
+    if (partial_index_dirs.size() > 1) {
+        if (verbose) {
+            cout << "\nCreated " << partial_index_dirs.size()
+                 << " partial indices. Starting merge into hot and cold "
+                    "indices..."
+                 << endl;
+        }
+
+        // Merge hot index
+        string hot_index_dir = index_dir + "/hot";
+        if (verbose) {
+            cout << "\nMerging hot index..." << endl;
+        }
+        merge_indices(partial_index_dirs, hot_index_dir, hot_doc_ids, verbose);
+
+        // Merge cold index
+        string cold_index_dir = index_dir + "/cold";
+        if (verbose) {
+            cout << "\nMerging cold index..." << endl;
+        }
+        merge_indices(
+            partial_index_dirs, cold_index_dir, cold_doc_ids, verbose
+        );
+
+        // Clean up temporary directory
+        fs::remove_all(index_dir + "/.temp");
+        if (verbose) {
+            cout << "Cleaned up partial indices." << endl;
+        }
+    } else if (partial_index_dirs.size() == 1) {
+        // Single partial index - still need to split into hot/cold
+        if (verbose) {
+            cout << "\nOnly one partial index created. Splitting into hot and "
+                    "cold "
+                    "indices..."
+                 << endl;
+        }
+
+        // Merge hot index
+        string hot_index_dir = index_dir + "/hot";
+        merge_indices(partial_index_dirs, hot_index_dir, hot_doc_ids, verbose);
+
+        // Merge cold index
+        string cold_index_dir = index_dir + "/cold";
+        merge_indices(
+            partial_index_dirs, cold_index_dir, cold_doc_ids, verbose
+        );
+
+        // Clean up temporary directory
+        fs::remove_all(index_dir + "/.temp");
+        if (verbose) {
+            cout << "Cleaned up partial index." << endl;
+        }
+    }
+}
+
+int main(int argc, char *argv[]) {
+    if (argc < 3) {
+        cerr << "Usage: " << argv[0] << " <filename> <index directory> "
+             << "[max_memory_mb] [--verbose]\n";
+        return 1;
+    }
+    string filename = argv[1];
+    string index_dir = argv[2];
+
+    // Default to 500MB, or use provided value
+    size_t max_memory_bytes = 500 * 1024 * 1024;
+    if (argc >= 4) {
+        max_memory_bytes = static_cast<size_t>(stoi(argv[3])) * 1024 * 1024;
+    }
+
+    // Check for verbose flag
+    bool verbose = false;
+    for (int i = 1; i < argc; i++) {
+        if (string(argv[i]) == "--verbose" || string(argv[i]) == "-v") {
+            verbose = true;
+            break;
+        }
+    }
+
+    if (verbose) {
+        cout << "Building index with memory limit: "
+             << (max_memory_bytes / (1024 * 1024)) << " MB" << endl;
+    }
+
+    // Count documents
+    auto counting_start_time = high_resolution_clock::now();
+    int num_documents = count_documents(filename, verbose);
+    auto counting_end_time = high_resolution_clock::now();
+    double counting_total_time =
+        duration_cast<duration<double>>(counting_end_time - counting_start_time)
+            .count();
+
+    // Build partial indices
+    auto tokenization_start_time = high_resolution_clock::now();
+    auto partial_result = build_partial_indices(
+        filename, index_dir, num_documents, max_memory_bytes, verbose
+    );
+    auto tokenization_end_time = high_resolution_clock::now();
+    double tokenization_time =
+        duration_cast<duration<double>>(
+            tokenization_end_time - tokenization_start_time
+        )
+            .count();
+
+    // Determine hot/cold split based on BM25 scores
+    auto bm25_start_time = high_resolution_clock::now();
+    auto hot_cold_split = determine_hot_cold_split(
+        partial_result.bm25_stats, num_documents, verbose
+    );
     auto bm25_end_time = high_resolution_clock::now();
     double bm25_time =
         duration_cast<duration<double>>(bm25_end_time - bm25_start_time)
             .count();
 
-    cout << "BM25 computation complete." << endl;
-    cout << "Hot index: " << hot_doc_ids.size() << " documents" << endl;
-    cout << "Cold index: " << cold_doc_ids.size() << " documents" << endl;
-    cout << "99th percentile threshold: "
-         << doc_scores[hot_doc_count - 1].second << endl;
-
     // Merge partial indices into hot and cold indices
-    double merge_time = 0.0;
-    if (partial_index_dirs.size() > 1) {
-        cout << "\nCreated " << partial_index_dirs.size()
-             << " partial indices. Starting merge into hot and cold indices..."
-             << endl;
-
-        auto merge_start_time = high_resolution_clock::now();
-
-        // Merge hot index
-        string hot_index_dir = index_dir + "/hot";
-        cout << "\nMerging hot index..." << endl;
-        merge_indices(partial_index_dirs, hot_index_dir, hot_doc_ids);
-
-        // Merge cold index
-        string cold_index_dir = index_dir + "/cold";
-        cout << "\nMerging cold index..." << endl;
-        merge_indices(partial_index_dirs, cold_index_dir, cold_doc_ids);
-
-        auto merge_end_time = high_resolution_clock::now();
-        merge_time =
-            duration_cast<duration<double>>(merge_end_time - merge_start_time)
-                .count();
-
-        // Clean up temporary directory
-        fs::remove_all(index_dir + "/.temp");
-        cout << "Cleaned up partial indices." << endl;
-    } else if (partial_index_dirs.size() == 1) {
-        // Single partial index - still need to split into hot/cold
-        cout << "\nOnly one partial index created. Splitting into hot and cold "
-                "indices..."
-             << endl;
-
-        auto merge_start_time = high_resolution_clock::now();
-
-        // Merge hot index
-        string hot_index_dir = index_dir + "/hot";
-        merge_indices(partial_index_dirs, hot_index_dir, hot_doc_ids);
-
-        // Merge cold index
-        string cold_index_dir = index_dir + "/cold";
-        merge_indices(partial_index_dirs, cold_index_dir, cold_doc_ids);
-
-        auto merge_end_time = high_resolution_clock::now();
-        merge_time =
-            duration_cast<duration<double>>(merge_end_time - merge_start_time)
-                .count();
-
-        // Clean up temporary directory
-        fs::remove_all(index_dir + "/.temp");
-        cout << "Cleaned up partial index." << endl;
-    }
+    auto merge_start_time = high_resolution_clock::now();
+    merge_hot_cold_indices(
+        partial_result.partial_index_dirs,
+        index_dir,
+        hot_cold_split.hot_doc_ids,
+        hot_cold_split.cold_doc_ids,
+        verbose
+    );
+    auto merge_end_time = high_resolution_clock::now();
+    double merge_time =
+        duration_cast<duration<double>>(merge_end_time - merge_start_time)
+            .count();
 
     auto total_time =
-        counting_total_time + tokenization_total_time + bm25_time + merge_time;
+        counting_total_time + tokenization_time + bm25_time + merge_time;
 
-    cout << "\nTotal time taken: " << total_time << " s" << endl;
-    cout << "-> Counting:      " << counting_total_time << " s" << endl;
-    cout << "-> Tokenization:  " << tokenization_total_time << " s" << endl;
-    cout << "-> BM25 Scoring:  " << bm25_time << " s" << endl;
-    if (merge_time > 0) {
-        cout << "-> Merging:       " << merge_time << " s" << endl;
+    if (verbose) {
+        cout << "\nTotal time taken: " << total_time << " s" << endl;
+        cout << "-> Counting:      " << counting_total_time << " s" << endl;
+        cout << "-> Tokenization:  " << tokenization_time << " s" << endl;
+        cout << "-> BM25 Scoring:  " << bm25_time << " s" << endl;
+        if (merge_time > 0) {
+            cout << "-> Merging:       " << merge_time << " s" << endl;
+        }
+
+        cout << "\nTiered index created successfully!" << endl;
+        cout << "Hot index: " << index_dir << "/hot" << endl;
+        cout << "Cold index: " << index_dir << "/cold" << endl;
     }
-
-    cout << "\nTiered index created successfully!" << endl;
-    cout << "Hot index: " << index_dir << "/hot" << endl;
-    cout << "Cold index: " << index_dir << "/cold" << endl;
 
     return 0;
 }
