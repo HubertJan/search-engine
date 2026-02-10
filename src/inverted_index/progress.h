@@ -7,23 +7,31 @@
 
 class Progress {
   public:
-    Progress(size_t total, std::string description = "", size_t updates = 10000)
+    Progress(
+        size_t total,
+        std::string description = "",
+        bool verbose = true,
+        size_t updates = 10000
+    )
         : total(total), desc(std::move(description)), current(0),
+          verbose(verbose),
           update_interval(std::max<size_t>(1, total / updates)),
           start_time(std::chrono::high_resolution_clock::now()) {
     }
 
     void update(size_t step = 1) {
         current += step;
-        if (current % update_interval != 0 && current < total)
+        if (!verbose || (current % update_interval != 0 && current < total))
             return;
         print();
     }
 
     void finish() {
         current = total;
-        print();
-        std::cout << std::endl;
+        if (verbose) {
+            print();
+            std::cout << std::endl;
+        }
     }
 
     ~Progress() {
@@ -35,6 +43,7 @@ class Progress {
     size_t total;
     size_t current;
     size_t update_interval;
+    bool verbose;
     std::string desc;
     std::chrono::high_resolution_clock::time_point start_time;
 

@@ -1,19 +1,30 @@
 import pytest
 
 import search_engine.search as search
+from inverted_index import build_tiered_index
 from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import AndNode, NotNode, OrNode, TextNode
 
 
 @pytest.fixture(scope="module")
 def inverted_index():
-    return InvertedIndex.from_file(file_path="data/tiny.txt")
+    result = build_tiered_index(
+        filename="/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny.txt",
+        index_dir="/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny_index_cpp",
+        percentiles=[],
+        verbose=False,
+    )
+    assert len(result.tier_paths) == 1
+    tier_path = result.tier_paths[0]
+    return InvertedIndex.from_directory(index_directory=tier_path)
 
 
 def test_simple_search(inverted_index):
-    query = TextNode(text="example")
+    query = TextNode(text="Pressphoto")
     result = search.search(inverted_index, query)
-    assert result.materialize() == {8: ([], [285, 3241]), 16: ([], [64, 187])}
+    assert result.materialize() == {
+        "D2147834": ([], [30]),
+    }
 
 
 def test_and_search(inverted_index):
@@ -22,33 +33,31 @@ def test_and_search(inverted_index):
         second_term=TextNode(text="glowing"),
     )
     result = search.search(inverted_index, query)
-    assert result.materialize() == {0: ([2, 3], [6, 7])}
+    assert result.materialize() == {"D1555982": ([0, 1], [3, 4])}
 
 
 def test_or_search(inverted_index):
     query = OrNode(
         first_term=TextNode(text="Science"),
-        second_term=TextNode(text="Growth"),
+        second_term=TextNode(text="Humanities"),
     )
     result = search.search(inverted_index, query)
     assert result.materialize() == {
-        0: ([], [1]),
-        10: ([], [1047]),
-        13: ([], [152]),
-        1: ([], [6]),
-        15: ([], [99, 343, 536, 571, 634, 722, 754]),
+        "D1555982": ([], [0]),
+        "D2342771": ([], [644]),
+        "D62203  ": ([], [103]),
     }
 
 
 def test_phrase_search(inverted_index):
-    query = TextNode(text="hot glowing")
+    query = TextNode(text="eight year")
     result = search.search(inverted_index, query)
-    assert result.materialize() == {0: ([2, 3], [6, 7])}
+    assert result.materialize() == {}
 
 
 def test_not_search(inverted_index):
     query = NotNode(
-        node=TextNode(text="physics"),
+        node=TextNode(text="example"),
     )
     result = search.search(inverted_index, query)
     with pytest.raises(RuntimeError):
@@ -64,8 +73,8 @@ def test_and_not_search(inverted_index):
     )
     result = search.search(inverted_index, query)
     assert result.materialize() == {
-        10: ([], [1047]),
-        13: ([], [152]),
+        "D2342771": ([], [644]),
+        "D62203  ": ([], [103]),
     }
 
 
@@ -83,7 +92,7 @@ def test_and_two_nots_search(inverted_index):
     )
     result = search.search(inverted_index, query)
     assert result.materialize() == {
-        13: ([], [152]),
+        "D62203  ": ([], [103]),
     }
 
 
@@ -106,8 +115,8 @@ def test_and_two_nots_or_one_not_search(inverted_index):
     )
     result = search.search(inverted_index, query)
     assert result.materialize() == {
-        10: ([], [1047]),
-        13: ([], [152]),
+        "D2342771": ([], [644]),
+        "D62203  ": ([], [103]),
     }
 
 
@@ -125,7 +134,7 @@ def test_or_two_nots_search(inverted_index):
     )
     result = search.search(inverted_index, query)
     assert result.materialize() == {
-        0: ([], [1]),
-        10: ([], [1047]),
-        13: ([], [152]),
+        "D1555982": ([], [0]),
+        "D2342771": ([], [644]),
+        "D62203  ": ([], [103]),
     }

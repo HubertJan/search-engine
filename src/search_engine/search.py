@@ -35,16 +35,18 @@ class DocumentField(StrEnum):
 class DocumentSet:
     documents: dict[DocumentIndex, tuple[list[TitlePosition], list[BodyPosition]]]
     exclusion_sets: list[set[DocumentIndex]]
-    inverted_index: InvertedIndex
+    inverted_index: InvertedIndex | None
 
     def __init__(
         self,
         documents: dict[DocumentIndex, tuple[list[TitlePosition], list[BodyPosition]]]
         | None = None,
         exclusion_sets: list[set[DocumentIndex]] | None = None,
+        inverted_index: InvertedIndex | None = None,
     ) -> None:
         self.documents = documents if documents is not None else dict()
         self.exclusion_sets = exclusion_sets if exclusion_sets is not None else []
+        self.inverted_index = inverted_index
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
@@ -52,7 +54,7 @@ class DocumentSet:
         if len(tokens) == 1:
             token = tokens[0]
             if token not in inverted_index.tokens:
-                return cls()
+                return cls(inverted_index=inverted_index)
             postings = defaultdict(lambda: ([], []))
             title_postings, body_postings = inverted_index.get_postings(token)
             for doc_idx, positions in title_postings.items():
@@ -61,10 +63,10 @@ class DocumentSet:
             for doc_idx, positions in body_postings.items():
                 for pos in positions:
                     postings[doc_idx][DocumentField.BODY.to_int()].append(pos)
-            return cls(documents=postings)
+            return cls(documents=postings, inverted_index=inverted_index)
         else:
             if any(token not in inverted_index.tokens for token in tokens):
-                return cls()
+                return cls(inverted_index=inverted_index)
 
             posting_cache = TokenPostings()
             for token in tokens:
@@ -109,7 +111,7 @@ class DocumentSet:
                             min(token_doc_positions)
                         )
                         token_positions[min_position_token_idx] += 1
-            return cls(documents=postings)
+            return cls(documents=postings, inverted_index=inverted_index)
 
     def intersect(self, other: Self) -> Self:
         all_matched_postings = defaultdict(lambda: ([], []))
@@ -155,6 +157,7 @@ class DocumentSet:
                 for exclusion_set in self.exclusion_sets
                 for other_exclusion_set in other.exclusion_sets
             ],
+            self.inverted_index,
         )
 
     def union(self, other: Self) -> Self:
@@ -184,17 +187,28 @@ class DocumentSet:
                 )
 
         return self.__class__(
-            all_matched_postings, self.exclusion_sets + other.exclusion_sets
+            all_matched_postings,
+            self.exclusion_sets + other.exclusion_sets,
+            self.inverted_index,
         )
 
     def materialize(
         self,
-    ) -> dict[DocumentIndex, tuple[list[TitlePosition], list[BodyPosition]]]:
+    ) -> dict[str, tuple[list[TitlePosition], list[BodyPosition]]]:
         if len(self.exclusion_sets) > 0:
             raise RuntimeError(
                 "Cannot materialize DocumentSet with non-empty exclusion sets"
             )
-        return self.documents
+        # Convert document indices to document IDs
+        if self.inverted_index is None:
+            # If no index reference, return as-is (shouldn't happen in normal use)
+            return self.documents
+
+        result = {}
+        for doc_idx, positions in self.documents.items():
+            doc = self.inverted_index.get_document(doc_idx)
+            result[doc.id] = positions
+        return result
 
 
 def search(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
@@ -219,6 +233,7 @@ def search(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
             return DocumentSet(
                 documents={},
                 exclusion_sets=[set(inner_postings.documents.keys())],
+                inverted_index=inverted_index,
             )
 
     raise NotImplementedError()
