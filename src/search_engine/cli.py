@@ -21,7 +21,7 @@ class SearchMode(Enum):
     EMBEDDING = auto()
 
 
-INDEX_DIR = "index_msmarco"
+INDEX_DIR = "/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny_index/hot"
 SEARCH_MODE = SearchMode.EMBEDDING
 EMBED_RESULTS = 100
 EMBED_DIM = 64

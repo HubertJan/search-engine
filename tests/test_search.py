@@ -7,7 +7,7 @@ from search_engine.query_parser import AndNode, NotNode, OrNode, TextNode
 
 @pytest.fixture(scope="module")
 def inverted_index():
-    return InvertedIndex.from_file(file_path="data/tiny.txt")
+    return InvertedIndex.from_directory(index_directory="data/tiny_index_cpp/tier_1")
 
 
 def test_simple_search(inverted_index):
