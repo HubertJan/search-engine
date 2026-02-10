@@ -28,7 +28,16 @@ ext_modules = [
         libraries=["stemmer"],
         library_dirs=_default_lib_dirs(),
         include_dirs=_default_include_dirs(),
-    )
+    ),
+    Pybind11Extension(
+        "inverted_index.se_inverted_index",
+        ["src/inverted_index/py_inverted_index.cpp"],
+        libraries=["stemmer"],
+        library_dirs=_default_lib_dirs(),
+        include_dirs=_default_include_dirs(),
+        extra_compile_args=["-std=c++20", "-mmacosx-version-min=10.15"],
+        extra_link_args=["-mmacosx-version-min=10.15"],
+    ),
 ]
 
 setup(
