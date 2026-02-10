@@ -57,7 +57,7 @@ int count_documents(
 
     return document_count;
 }
-InvertedIndex create_index(
+InvertedIndexBuilder create_index(
     ifstream &file,
     int num_documents,
     high_resolution_clock::time_point start_time,
@@ -65,7 +65,7 @@ InvertedIndex create_index(
 ) {
     int document_idx = 0;
     string line;
-    InvertedIndex inverted_index(index_dir);
+    InvertedIndexBuilder inverted_index(index_dir);
     SETokenizer tokenizer = SETokenizer();
 
     Progress progress(num_documents, "Tokenizing documents");
@@ -112,7 +112,7 @@ void merge_indices(
          << endl;
     cout << "Including " << doc_ids_to_include.size() << " documents" << endl;
 
-    fs::create_directories(final_index_dir);
+    std::filesystem::create_directory(final_index_dir);
 
     // Merge documents
     ofstream final_docs_bin(final_index_dir + "/documents.bin", ios::binary);
@@ -122,12 +122,36 @@ void merge_indices(
     uint32_t total_docs = 0;
     int cumulative_doc_id = 0;
 
+    // Merge document tokens
+    ofstream final_doc_tokens_bin(
+        final_index_dir + "/document_tokens.bin", ios::binary
+    );
+    ofstream final_doc_tokens_idx(
+        final_index_dir + "/document_tokens.idx", ios::binary
+    );
+
+    vector<pair<uint64_t, uint64_t>> all_doc_token_offsets;
+    uint32_t total_doc_tokens = 0;
+
     for (const auto &partial_dir : partial_index_dirs) {
         ifstream docs_bin(partial_dir + "/documents.bin", ios::binary);
         ifstream docs_idx(partial_dir + "/documents.idx", ios::binary);
 
         if (!docs_bin.is_open() || !docs_idx.is_open()) {
             cerr << "Failed to open documents from " << partial_dir << endl;
+            continue;
+        }
+
+        ifstream doc_tokens_bin(
+            partial_dir + "/document_tokens.bin", ios::binary
+        );
+        ifstream doc_tokens_idx(
+            partial_dir + "/document_tokens.idx", ios::binary
+        );
+
+        if (!doc_tokens_bin.is_open() || !doc_tokens_idx.is_open()) {
+            cerr << "Failed to open document_tokens from " << partial_dir
+                 << endl;
             continue;
         }
 
@@ -141,12 +165,29 @@ void merge_indices(
             docs_idx.read((char *)&offsets[i].second, sizeof(uint64_t));
         }
 
+        // Read document token offsets
+        uint32_t num_doc_tokens;
+        doc_tokens_idx.read((char *)&num_doc_tokens, sizeof(num_doc_tokens));
+
+        vector<pair<uint64_t, uint64_t>> token_offsets(num_doc_tokens);
+        for (uint32_t i = 0; i < num_doc_tokens; i++) {
+            doc_tokens_idx.read(
+                (char *)&token_offsets[i].first, sizeof(uint64_t)
+            );
+            doc_tokens_idx.read(
+                (char *)&token_offsets[i].second, sizeof(uint64_t)
+            );
+        }
+
         // Copy document data and update offsets (only for included docs)
         uint64_t current_pos = final_docs_bin.tellp();
+        uint64_t current_token_pos = final_doc_tokens_bin.tellp();
+
         for (size_t i = 0; i < offsets.size(); i++) {
             int global_doc_id = cumulative_doc_id + static_cast<int>(i);
             if (doc_ids_to_include.find(global_doc_id) !=
                 doc_ids_to_include.end()) {
+                // Copy document metadata
                 const auto &offset = offsets[i];
                 docs_bin.seekg(offset.first);
                 vector<char> buffer(offset.second);
@@ -156,12 +197,29 @@ void merge_indices(
                 all_doc_offsets.emplace_back(current_pos, offset.second);
                 current_pos += offset.second;
                 total_docs++;
+
+                // Copy document tokens
+                const auto &token_offset = token_offsets[i];
+                doc_tokens_bin.seekg(token_offset.first);
+                vector<char> token_buffer(token_offset.second);
+                doc_tokens_bin.read(token_buffer.data(), token_offset.second);
+                final_doc_tokens_bin.write(
+                    token_buffer.data(), token_offset.second
+                );
+
+                all_doc_token_offsets.emplace_back(
+                    current_token_pos, token_offset.second
+                );
+                current_token_pos += token_offset.second;
+                total_doc_tokens++;
             }
         }
 
         cumulative_doc_id += num_docs;
         docs_bin.close();
         docs_idx.close();
+        doc_tokens_bin.close();
+        doc_tokens_idx.close();
     }
 
     // Write final documents index
@@ -172,6 +230,17 @@ void merge_indices(
     }
     final_docs_bin.close();
     final_docs_idx.close();
+
+    // Write final document tokens index
+    final_doc_tokens_idx.write(
+        (char *)&total_doc_tokens, sizeof(total_doc_tokens)
+    );
+    for (const auto &offset : all_doc_token_offsets) {
+        final_doc_tokens_idx.write((char *)&offset.first, sizeof(uint64_t));
+        final_doc_tokens_idx.write((char *)&offset.second, sizeof(uint64_t));
+    }
+    final_doc_tokens_bin.close();
+    final_doc_tokens_idx.close();
 
     // K-way merge for postings using cursors for each partial index
     struct TokenCursor {
@@ -478,9 +547,13 @@ int main(int argc, char *argv[]) {
     BM25Stats bm25_stats;
     bm25_stats.total_documents = num_documents;
 
+    // Create index directory structure
+    fs::create_directories(index_dir + "/.temp");
+
     string current_partial_dir =
-        index_dir + "_partial_" + to_string(partial_index_count);
-    auto inverted_index = make_unique<InvertedIndex>(current_partial_dir);
+        index_dir + "/.temp/partial_" + to_string(partial_index_count);
+    auto inverted_index =
+        make_unique<InvertedIndexBuilder>(current_partial_dir);
 
     Progress progress(num_documents, "Tokenizing documents");
 
@@ -547,8 +620,9 @@ int main(int argc, char *argv[]) {
             // Create new index for next batch
             partial_index_count++;
             current_partial_dir =
-                index_dir + "_partial_" + to_string(partial_index_count);
-            inverted_index = make_unique<InvertedIndex>(current_partial_dir);
+                index_dir + "/.temp/partial_" + to_string(partial_index_count);
+            inverted_index =
+                make_unique<InvertedIndexBuilder>(current_partial_dir);
         }
     }
 
@@ -626,12 +700,12 @@ int main(int argc, char *argv[]) {
         auto merge_start_time = high_resolution_clock::now();
 
         // Merge hot index
-        string hot_index_dir = index_dir + "_hot";
+        string hot_index_dir = index_dir + "/hot";
         cout << "\nMerging hot index..." << endl;
         merge_indices(partial_index_dirs, hot_index_dir, hot_doc_ids);
 
         // Merge cold index
-        string cold_index_dir = index_dir + "_cold";
+        string cold_index_dir = index_dir + "/cold";
         cout << "\nMerging cold index..." << endl;
         merge_indices(partial_index_dirs, cold_index_dir, cold_doc_ids);
 
@@ -640,10 +714,8 @@ int main(int argc, char *argv[]) {
             duration_cast<duration<double>>(merge_end_time - merge_start_time)
                 .count();
 
-        // Clean up partial indices
-        for (const auto &partial_dir : partial_index_dirs) {
-            fs::remove_all(partial_dir);
-        }
+        // Clean up temporary directory
+        fs::remove_all(index_dir + "/.temp");
         cout << "Cleaned up partial indices." << endl;
     } else if (partial_index_dirs.size() == 1) {
         // Single partial index - still need to split into hot/cold
@@ -654,11 +726,11 @@ int main(int argc, char *argv[]) {
         auto merge_start_time = high_resolution_clock::now();
 
         // Merge hot index
-        string hot_index_dir = index_dir + "_hot";
+        string hot_index_dir = index_dir + "/hot";
         merge_indices(partial_index_dirs, hot_index_dir, hot_doc_ids);
 
         // Merge cold index
-        string cold_index_dir = index_dir + "_cold";
+        string cold_index_dir = index_dir + "/cold";
         merge_indices(partial_index_dirs, cold_index_dir, cold_doc_ids);
 
         auto merge_end_time = high_resolution_clock::now();
@@ -666,8 +738,8 @@ int main(int argc, char *argv[]) {
             duration_cast<duration<double>>(merge_end_time - merge_start_time)
                 .count();
 
-        // Clean up partial index
-        fs::remove_all(partial_index_dirs[0]);
+        // Clean up temporary directory
+        fs::remove_all(index_dir + "/.temp");
         cout << "Cleaned up partial index." << endl;
     }
 
@@ -683,8 +755,8 @@ int main(int argc, char *argv[]) {
     }
 
     cout << "\nTiered index created successfully!" << endl;
-    cout << "Hot index: " << index_dir << "_hot" << endl;
-    cout << "Cold index: " << index_dir << "_cold" << endl;
+    cout << "Hot index: " << index_dir << "/hot" << endl;
+    cout << "Cold index: " << index_dir << "/cold" << endl;
 
     return 0;
 }
