@@ -6,19 +6,10 @@ Provides a Python-compatible API around the C++ se_inverted_index module.
 from dataclasses import dataclass
 from typing import Self
 
-from inverted_index.se_inverted_index import InvertedIndex as CppInvertedIndex
-
-
-@dataclass
-class Document:
-    """Document with tokenized fields for snippeting."""
-
-    id: str
-    url: str
-    title: str
-    body: str
-    title_tokens: list[tuple[str, int, int]]
-    body_tokens: list[tuple[str, int, int]]
+from search_engine_core import (
+    InvertedIndex as CppInvertedIndex,
+    Document, DocumentTokens, PostingLists
+)
 
 
 class InvertedIndex:
@@ -82,31 +73,7 @@ class InvertedIndex:
         if cpp_doc is None:
             raise IndexError(f"Document {doc_idx} not found")
 
-        # Fetch document tokens
-        doc_tokens = self._cpp_index.get_document_tokens(doc_idx)
-        if doc_tokens is None:
-            # If tokens not available, return empty lists
-            title_tokens = []
-            body_tokens = []
-        else:
-            # Convert C++ StemmedToken objects to tuples
-            title_tokens = [
-                (token.stemmed, token.start, token.end)
-                for token in doc_tokens.title_tokens
-            ]
-            body_tokens = [
-                (token.stemmed, token.start, token.end)
-                for token in doc_tokens.body_tokens
-            ]
-
-        return Document(
-            id=cpp_doc.id,
-            url=cpp_doc.url,
-            title=cpp_doc.title,
-            body=cpp_doc.body,
-            title_tokens=title_tokens,
-            body_tokens=body_tokens,
-        )
+        return cpp_doc
 
 
 class _TokenChecker:

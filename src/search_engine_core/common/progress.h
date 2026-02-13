@@ -13,8 +13,7 @@ class Progress {
         bool verbose = true,
         size_t updates = 10000
     )
-        : total(total), desc(std::move(description)), current(0),
-          verbose(verbose),
+        : total(total), desc(std::move(description)), current(0), verbose(verbose),
           update_interval(std::max<size_t>(1, total / updates)),
           start_time(std::chrono::high_resolution_clock::now()) {
     }
@@ -51,8 +50,7 @@ class Progress {
         using namespace std::chrono;
 
         auto now = high_resolution_clock::now();
-        double elapsed =
-            duration_cast<duration<double>>(now - start_time).count();
+        double elapsed = duration_cast<duration<double>>(now - start_time).count();
 
         double rate = current / std::max(elapsed, 1e-9);
         double progress = 100.0 * current / total;
@@ -68,11 +66,10 @@ class Progress {
         int rs = remaining % 60;
 
         std::cout << "\r" << std::string(120, ' ') << "\r";
-        std::cout << desc << " (" << std::fixed << std::setprecision(2)
-                  << progress << "%, " << rate << " docs/s, " << std::setw(2)
-                  << std::setfill('0') << eh << ":" << std::setw(2) << em << ":"
-                  << std::setw(2) << es << " elapsed, " << std::setw(2) << rh
-                  << ":" << std::setw(2) << rm << ":" << std::setw(2) << rs
-                  << " remaining)" << std::flush;
+        std::cout << desc << " (" << std::fixed << std::setprecision(2) << progress
+                  << "%, " << rate << " docs/s, " << std::setw(2) << std::setfill('0')
+                  << eh << ":" << std::setw(2) << em << ":" << std::setw(2) << es
+                  << " elapsed, " << std::setw(2) << rh << ":" << std::setw(2) << rm
+                  << ":" << std::setw(2) << rs << " remaining)" << std::flush;
     }
 };

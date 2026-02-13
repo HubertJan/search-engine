@@ -16,11 +16,11 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "bm25.cpp"
-#include "inverted_index_builder.cpp"
-#include "progress.h"
-#include "tokenizer.cpp"
-#include "types.h"
+#include "../inverted_index_builder/inverted_index_builder.h"
+#include "../inverted_index_builder/bm25.h"
+#include "../tokenizer/tokenizer.h"
+#include "../common/types.h"
+#include "../common/progress.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -77,7 +77,7 @@ PartialIndicesResult build_partial_indices(
     int document_idx = 0;
     string line;
 
-    SETokenizer tokenizer = SETokenizer();
+    Tokenizer tokenizer = Tokenizer();
     BM25Stats bm25_stats;
     bm25_stats.total_documents = num_documents;
 
@@ -846,9 +846,7 @@ IndexBuildResult build_tiered_index(
     return result;
 }
 
-PYBIND11_MODULE(se_index_builder, m) {
-    m.doc() = "Python bindings for building tiered inverted indices";
-
+void bind_inverted_index_builder(py::module_ &m) {
     py::class_<IndexBuildResult>(m, "IndexBuildResult")
         .def(py::init<>())
         .def_readonly("total_time", &IndexBuildResult::total_time)
@@ -860,55 +858,21 @@ PYBIND11_MODULE(se_index_builder, m) {
         .def_readonly("tier_doc_counts", &IndexBuildResult::tier_doc_counts)
         .def_readonly("tier_paths", &IndexBuildResult::tier_paths)
         .def("__repr__", [](const IndexBuildResult &r) {
-            string repr =
-                "<IndexBuildResult total_time=" + std::to_string(r.total_time) +
-                "s documents=" + std::to_string(r.num_documents) +
-                " tiers=" + std::to_string(r.tier_paths.size());
+            string repr = "<IndexBuildResult total_time=" + to_string(r.total_time) +
+                          "s documents=" + to_string(r.num_documents) +
+                          " tiers=" + to_string(r.tier_paths.size());
             for (size_t i = 0; i < r.tier_doc_counts.size(); i++) {
-                repr += " tier" + std::to_string(i + 1) + "=" +
-                        std::to_string(r.tier_doc_counts[i]);
+                repr += " tier" + to_string(i + 1) + "=" + to_string(r.tier_doc_counts[i]);
             }
             repr += ">";
             return repr;
         });
 
-    m.def(
-        "build_tiered_index",
-        &build_tiered_index,
-        py::arg("filename"),
-        py::arg("index_dir"),
-        py::arg("percentiles") = vector<double>(),
-        py::arg("max_memory_mb") = 500,
-        py::arg("verbose") = false,
-        R"pbdoc(
-            Build a tiered inverted index from a TSV file.
-
-            Args:
-                filename: Path to the input TSV file with documents (format: doc_id\turl\ttitle\tbody)
-                index_dir: Directory where the index will be created (will create tier_1/, tier_2/, etc. subdirectories)
-                percentiles: List of percentile thresholds in ascending order (e.g., [0.01, 0.1] for top 1%, next 9%, rest).
-                            Empty list (default) creates a single tier with all documents.
-                max_memory_mb: Maximum memory to use before writing partial indices (default: 500 MB)
-                verbose: Enable verbose output (default: False)
-
-            Returns:
-                IndexBuildResult with timing statistics and index paths
-
-            Raises:
-                ValueError: If percentiles are not in strictly ascending order or not between 0 and 1
-
-            Examples:
-                >>> # Single tier (all documents)
-                >>> result = build_tiered_index("data.tsv", "my_index")
-                >>> print(result.tier_paths)  # ['my_index/tier_1']
-                
-                >>> # Two tiers (top 1% and rest)
-                >>> result = build_tiered_index("data.tsv", "my_index", percentiles=[0.01])
-                >>> print(result.tier_paths)  # ['my_index/tier_1', 'my_index/tier_2']
-                
-                >>> # Three tiers (top 1%, next 9%, rest)
-                >>> result = build_tiered_index("data.tsv", "my_index", percentiles=[0.01, 0.1])
-                >>> print(result.tier_paths)  # ['my_index/tier_1', 'my_index/tier_2', 'my_index/tier_3']
-          )pbdoc"
-    );
+    m.def("build_tiered_index",
+          &build_tiered_index,
+          py::arg("filename"),
+          py::arg("index_dir"),
+          py::arg("percentiles") = vector<double>(),
+          py::arg("max_memory_mb") = 500,
+          py::arg("verbose") = false);
 }

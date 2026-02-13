@@ -1,0 +1,99 @@
+from typing import Optional
+
+class StemmedToken:
+    stemmed: str
+    start: int
+    end: int
+
+    def __init__(self) -> None: ...
+    def __repr__(self) -> str: ...
+
+
+class Tokenizer:
+    def __init__(self) -> None: ...
+    def tokenize(self, text: str) -> list[StemmedToken]:...
+
+
+class IndexBuildResult:
+    total_time: float
+    counting_time: float
+    tokenization_time: float
+    bm25_time: float
+    merge_time: float
+    num_documents: int
+    tier_doc_counts: list[int]
+    tier_paths: list[str]
+
+    def __init__(self) -> None: ...
+    def __repr__(self) -> str: ...
+
+
+def build_tiered_index(
+    filename: str,
+    index_dir: str,
+    percentiles: list[float] = [],
+    max_memory_mb: int = 500,
+    verbose: bool = False,
+) -> IndexBuildResult:
+    ...
+
+
+class PostingLists:
+    title: dict[int, list[int]]
+    body: dict[int, list[int]]
+
+    def __init__(self) -> None: ...
+    def __repr__(self) -> str: ...
+
+
+class DocumentTokens:
+    title_tokens: list[StemmedToken]
+    body_tokens: list[StemmedToken]
+
+    def __init__(self) -> None: ...
+    def __repr__(self) -> str: ...
+
+
+class Document:
+    id: str
+    url: str
+    title: str
+    body: str
+    title_tokens: list[StemmedToken]
+    body_tokens: list[StemmedToken]
+
+    def __init__(
+        self,
+        id: str,
+        url: str,
+        title: str,
+        body: str,
+        tokens: DocumentTokens
+    ) -> None: ...
+    def __repr__(self) -> str: ...
+
+
+class InvertedIndex:
+    def __init__(self, index_dir: str) -> None:...
+    def __repr__(self) -> str: ...
+
+    def document_count(self) -> int: ...
+    def get_postings(self, token: str) -> Optional[PostingLists]: ...
+    def get_document_tokens(self, docid: int) -> Optional[DocumentTokens]: ...
+    def get_document(self, docid: int) -> Optional[Document]: ...
+
+
+class Snippeter:
+    window_size: int
+
+    def __init__(
+        self,
+        queries: list[str],
+        window_size: int = 250,
+        highlight_start: str = "[bold yellow]",
+        highlight_end: str = "[/bold yellow]",
+    ) -> None: ...
+    def __repr__(self) -> str: ...
+
+    def get_highlighted_title(self, doc: Document) -> str: ...
+    def get_highlighted_snippet(self, doc: Document) -> str: ...

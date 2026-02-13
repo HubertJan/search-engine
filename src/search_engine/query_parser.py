@@ -149,3 +149,20 @@ def parse_query(query: str) -> Node:
     node = ast[0]
     assert isinstance(node, Node)
     return node
+
+
+def collect_search_terms(node: Node) -> list[str]:
+    search_terms = []
+
+    if isinstance(node, TextNode):
+        search_terms.append(node.text)
+
+    for value in node.__dict__.values():
+        if isinstance(value, Node):
+            search_terms.extend(collect_search_terms(value))
+        elif isinstance(value, list):
+            for item in value:
+                if isinstance(item, Node):
+                    search_terms.extend(collect_search_terms(item))
+
+    return search_terms

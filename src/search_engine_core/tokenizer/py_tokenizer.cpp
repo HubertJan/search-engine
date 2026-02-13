@@ -1,12 +1,11 @@
-#include "tokenizer.cpp"
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include "tokenizer.h"
+
 namespace py = pybind11;
 
-PYBIND11_MODULE(se_tokenizer, m) {
-    m.doc() = "Python bindings for SETokenizer";
-
+void bind_tokenizer(py::module_ &m) {
     py::class_<StemmedToken>(m, "StemmedToken")
         .def(py::init<>())
         .def_readwrite("stemmed", &StemmedToken::stemmed)
@@ -18,7 +17,7 @@ PYBIND11_MODULE(se_tokenizer, m) {
                    " end=" + std::to_string(t.end) + ">";
         });
 
-    py::class_<SETokenizer>(m, "SETokenizer")
+    py::class_<Tokenizer>(m, "Tokenizer")
         .def(py::init<>())
-        .def("tokenize", &SETokenizer::tokenize);
+        .def("tokenize", &Tokenizer::tokenize);
 }

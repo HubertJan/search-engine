@@ -3,6 +3,8 @@ import time
 from enum import Enum, auto
 from pathlib import Path
 from typing import Optional
+import os
+import psutil
 
 import torch
 import typer
@@ -10,13 +12,13 @@ from rich.console import Console
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
-from inverted_index import build_tiered_index
+from search_engine_core import Snippeter, build_tiered_index
+
 from search_engine import search as search_engine
 from search_engine.embedder import Embedder
 from search_engine.inverted_index import InvertedIndex
 from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
-from search_engine.query_parser import parse_query
-from search_engine.snippeter import Snippeter
+from search_engine.query_parser import parse_query, collect_search_terms
 
 
 class SearchMode(Enum):
@@ -258,14 +260,19 @@ def search(
     )
     console.print(f"[green]Search mode: {mode.name}[/green]")
     console.print(f"[green]Total documents: {inverted_index.num_documents}[/green]")
+    process = psutil.Process(os.getpid())
+    mem = process.memory_full_info()
+    print(f"PID: {os.getpid()}")
+    print(f"USS (private memory): {mem.uss / 1024 / 1024:.2f} MB")
     console.print()
 
     # Interactive search loop
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
         query = parse_query(text_query)
-        snippeter = Snippeter(query)
-        result = []  # Initialize result
+        search_terms = collect_search_terms(query)
+        snippeter = Snippeter(search_terms)
+        result = []
 
         try:
             start = time.perf_counter()

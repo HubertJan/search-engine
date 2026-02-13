@@ -1,12 +1,12 @@
 Language: Cpp
 BasedOnStyle: LLVM
 
-ColumnLimit: 80
+ColumnLimit: 90
 IndentWidth: 4
 TabWidth: 4
 
 AlignAfterOpenBracket: BlockIndent
 BinPackArguments: false
 BinPackParameters: false
-AllowAllParametersOfDeclarationOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: true
 AllowShortFunctionsOnASingleLine: None

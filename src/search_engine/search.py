@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NewType, Self
 
-from inverted_index.se_tokenizer import SETokenizer
+from search_engine_core import Document, Tokenizer
 
-from search_engine.inverted_index import Document, InvertedIndex
+from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
 
 DocumentIndex = NewType("DocumentIndex", int)
@@ -50,7 +50,7 @@ class DocumentSet:
 
     @classmethod
     def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
-        tokens = [token.stemmed for token in SETokenizer().tokenize(text)]
+        tokens = [token.stemmed for token in Tokenizer().tokenize(text)]
         if len(tokens) == 1:
             token = tokens[0]
             if token not in inverted_index.tokens:
