@@ -64,16 +64,38 @@ string Snippeter::get_highlighted_snippet(const Document &doc) {
 
 pair<string, vector<StemmedToken>>
 Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_tokens) {
-    auto windows = get_body_windows(body_tokens);
-    if (windows.empty())
+    if (body_tokens.empty())
         return {"", {}};
 
-    const auto &best_window_tokens = *max_element(
-        windows.begin(),
-        windows.end(),
-        [&](const vector<StemmedToken> &a, const vector<StemmedToken> &b) {
-            return rank_window(body, a) < rank_window(body, b);
+    size_t best_start = 0, best_end = 0;
+    bool has_best = false;
+    WindowRanking best_rank;
+
+    size_t start_idx = 0;
+    for (size_t end_idx = 0; end_idx < body_tokens.size(); ++end_idx) {
+        while (body_tokens[end_idx].end - body_tokens[start_idx].start >
+               static_cast<int>(window_size)) {
+            ++start_idx;
         }
+
+        WindowRanking current_rank = rank_window(
+            body, vector<StemmedToken>(body_tokens.begin() + start_idx, body_tokens.begin() + end_idx + 1)
+        );
+
+        if (!has_best || best_rank < current_rank) {
+            best_start = start_idx;
+            best_end = end_idx;
+            best_rank = current_rank;
+            has_best = true;
+        }
+    }
+
+    if (!has_best)
+        return {"", {}};
+
+    const auto &best_window_tokens = vector<StemmedToken>(
+        body_tokens.begin() + best_start,
+        body_tokens.begin() + best_end + 1
     );
 
     string best_window = body.substr(
@@ -84,32 +106,7 @@ Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_toke
     return {best_window, best_window_tokens};
 }
 
-vector<vector<StemmedToken>>
-Snippeter::get_body_windows(const vector<StemmedToken> &body_tokens) {
-    vector<vector<StemmedToken>> windows;
-    if (body_tokens.empty())
-        return windows;
 
-    if (body_tokens.back().end <= static_cast<int>(window_size)) {
-        windows.push_back(body_tokens);
-        return windows;
-    }
-
-    for (size_t start_idx = 0; start_idx < body_tokens.size(); ++start_idx) {
-        size_t end_idx = start_idx;
-        for (size_t i = start_idx + 1; i < body_tokens.size(); ++i) {
-            if (body_tokens[i].end - body_tokens[start_idx].start >
-                static_cast<int>(window_size))
-                break;
-            end_idx = i;
-        }
-        windows.emplace_back(
-            body_tokens.begin() + start_idx, body_tokens.begin() + end_idx + 1
-        );
-    }
-
-    return windows;
-}
 
 vector<size_t> Snippeter::find_query_matches(
     const vector<StemmedToken> &tokens, const vector<string> &query
