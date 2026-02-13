@@ -16,11 +16,11 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "../inverted_index_builder/inverted_index_builder.h"
-#include "../inverted_index_builder/bm25.h"
-#include "../tokenizer/tokenizer.h"
-#include "../common/types.h"
 #include "../common/progress.h"
+#include "../common/types.h"
+#include "../inverted_index_builder/bm25.h"
+#include "../inverted_index_builder/inverted_index_builder.h"
+#include "../tokenizer/tokenizer.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -46,8 +46,8 @@ int count_documents(string filename, bool verbose) {
             auto end_time = high_resolution_clock::now();
             double elapsed =
                 duration_cast<duration<double>>(end_time - start_time).count();
-            cout << "Counted " << document_count << " documents in " << elapsed
-                 << " s\r" << flush;
+            cout << "Counted " << document_count << " documents in " << elapsed << " s\r"
+                 << flush;
         }
     }
 
@@ -86,8 +86,7 @@ PartialIndicesResult build_partial_indices(
 
     string current_partial_dir =
         index_dir + "/.temp/partial_" + to_string(partial_index_count);
-    auto inverted_index =
-        make_unique<InvertedIndexBuilder>(current_partial_dir);
+    auto inverted_index = make_unique<InvertedIndexBuilder>(current_partial_dir);
 
     Progress progress(num_documents, "Tokenizing documents", verbose);
 
@@ -144,11 +143,10 @@ PartialIndicesResult build_partial_indices(
         size_t current_memory = inverted_index->estimate_memory_usage();
         if (current_memory >= max_memory_bytes) {
             if (verbose) {
-                cout << "\nMemory limit reached ("
-                     << (current_memory / (1024 * 1024)) << " MB). "
-                     << "Writing partial index " << partial_index_count
-                     << " with " << inverted_index->get_doc_count()
-                     << " documents..." << endl;
+                cout << "\nMemory limit reached (" << (current_memory / (1024 * 1024))
+                     << " MB). " << "Writing partial index " << partial_index_count
+                     << " with " << inverted_index->get_doc_count() << " documents..."
+                     << endl;
             }
 
             inverted_index->persist_to_disk();
@@ -158,17 +156,15 @@ PartialIndicesResult build_partial_indices(
             partial_index_count++;
             current_partial_dir =
                 index_dir + "/.temp/partial_" + to_string(partial_index_count);
-            inverted_index =
-                make_unique<InvertedIndexBuilder>(current_partial_dir);
+            inverted_index = make_unique<InvertedIndexBuilder>(current_partial_dir);
         }
     }
 
     // Persist final partial index if it has documents
     if (inverted_index->get_doc_count() > 0) {
         if (verbose) {
-            cout << "\nWriting final partial index " << partial_index_count
-                 << " with " << inverted_index->get_doc_count()
-                 << " documents..." << endl;
+            cout << "\nWriting final partial index " << partial_index_count << " with "
+                 << inverted_index->get_doc_count() << " documents..." << endl;
         }
         inverted_index->persist_to_disk();
         partial_index_dirs.push_back(current_partial_dir);
@@ -193,14 +189,10 @@ TierSplit determine_tier_splits(
     if (!percentiles.empty()) {
         for (size_t i = 0; i < percentiles.size(); i++) {
             if (percentiles[i] <= 0.0 || percentiles[i] >= 1.0) {
-                throw invalid_argument(
-                    "Percentiles must be between 0 and 1 (exclusive)"
-                );
+                throw invalid_argument("Percentiles must be between 0 and 1 (exclusive)");
             }
             if (i > 0 && percentiles[i] <= percentiles[i - 1]) {
-                throw invalid_argument(
-                    "Percentiles must be in strictly ascending order"
-                );
+                throw invalid_argument("Percentiles must be in strictly ascending order");
             }
         }
     }
@@ -213,8 +205,7 @@ TierSplit determine_tier_splits(
     stats_copy.compute_avg_doc_length();
 
     if (verbose) {
-        cout << "Average document length: " << stats_copy.avg_doc_length
-             << endl;
+        cout << "Average document length: " << stats_copy.avg_doc_length << endl;
     }
 
     vector<pair<int, double>> doc_scores; // (doc_id, bm25_score)
@@ -295,11 +286,11 @@ void merge_tiered_indices(
     if (verbose) {
         if (partial_index_dirs.size() > 1) {
             cout << "\nCreated " << partial_index_dirs.size()
-                 << " partial indices. Starting merge into " << num_tiers
-                 << " tier(s)..." << endl;
+                 << " partial indices. Starting merge into " << num_tiers << " tier(s)..."
+                 << endl;
         } else {
-            cout << "\nOnly one partial index created. Splitting into "
-                 << num_tiers << " tier(s)..." << endl;
+            cout << "\nOnly one partial index created. Splitting into " << num_tiers
+                 << " tier(s)..." << endl;
         }
     }
 
@@ -309,9 +300,7 @@ void merge_tiered_indices(
         if (verbose) {
             cout << "\nMerging tier " << (tier + 1) << "..." << endl;
         }
-        merge_indices(
-            partial_index_dirs, tier_index_dir, tier_doc_ids[tier], verbose
-        );
+        merge_indices(partial_index_dirs, tier_index_dir, tier_doc_ids[tier], verbose);
     }
 
     // Clean up temporary directory
@@ -328,13 +317,12 @@ void merge_indices(
     bool verbose
 ) {
     if (verbose) {
-        cout << "\nMerging " << partial_index_dirs.size()
-             << " partial indices..." << endl;
-        cout << "Including " << doc_ids_to_include.size() << " documents"
+        cout << "\nMerging " << partial_index_dirs.size() << " partial indices..."
              << endl;
+        cout << "Including " << doc_ids_to_include.size() << " documents" << endl;
     }
 
-    std::filesystem::create_directory(final_index_dir);
+    fs::create_directory(final_index_dir);
 
     // Merge documents
     ofstream final_docs_bin(final_index_dir + "/documents.bin", ios::binary);
@@ -345,12 +333,8 @@ void merge_indices(
     int cumulative_doc_id = 0;
 
     // Merge document tokens
-    ofstream final_doc_tokens_bin(
-        final_index_dir + "/document_tokens.bin", ios::binary
-    );
-    ofstream final_doc_tokens_idx(
-        final_index_dir + "/document_tokens.idx", ios::binary
-    );
+    ofstream final_doc_tokens_bin(final_index_dir + "/document_tokens.bin", ios::binary);
+    ofstream final_doc_tokens_idx(final_index_dir + "/document_tokens.idx", ios::binary);
 
     vector<pair<uint64_t, uint64_t>> all_doc_token_offsets;
     uint32_t total_doc_tokens = 0;
@@ -364,16 +348,11 @@ void merge_indices(
             continue;
         }
 
-        ifstream doc_tokens_bin(
-            partial_dir + "/document_tokens.bin", ios::binary
-        );
-        ifstream doc_tokens_idx(
-            partial_dir + "/document_tokens.idx", ios::binary
-        );
+        ifstream doc_tokens_bin(partial_dir + "/document_tokens.bin", ios::binary);
+        ifstream doc_tokens_idx(partial_dir + "/document_tokens.idx", ios::binary);
 
         if (!doc_tokens_bin.is_open() || !doc_tokens_idx.is_open()) {
-            cerr << "Failed to open document_tokens from " << partial_dir
-                 << endl;
+            cerr << "Failed to open document_tokens from " << partial_dir << endl;
             continue;
         }
 
@@ -393,12 +372,8 @@ void merge_indices(
 
         vector<pair<uint64_t, uint64_t>> token_offsets(num_doc_tokens);
         for (uint32_t i = 0; i < num_doc_tokens; i++) {
-            doc_tokens_idx.read(
-                (char *)&token_offsets[i].first, sizeof(uint64_t)
-            );
-            doc_tokens_idx.read(
-                (char *)&token_offsets[i].second, sizeof(uint64_t)
-            );
+            doc_tokens_idx.read((char *)&token_offsets[i].first, sizeof(uint64_t));
+            doc_tokens_idx.read((char *)&token_offsets[i].second, sizeof(uint64_t));
         }
 
         // Copy document data and update offsets (only for included docs)
@@ -407,8 +382,7 @@ void merge_indices(
 
         for (size_t i = 0; i < offsets.size(); i++) {
             int global_doc_id = cumulative_doc_id + static_cast<int>(i);
-            if (doc_ids_to_include.find(global_doc_id) !=
-                doc_ids_to_include.end()) {
+            if (doc_ids_to_include.find(global_doc_id) != doc_ids_to_include.end()) {
                 // Copy document metadata
                 const auto &offset = offsets[i];
                 docs_bin.seekg(offset.first);
@@ -425,9 +399,7 @@ void merge_indices(
                 doc_tokens_bin.seekg(token_offset.first);
                 vector<char> token_buffer(token_offset.second);
                 doc_tokens_bin.read(token_buffer.data(), token_offset.second);
-                final_doc_tokens_bin.write(
-                    token_buffer.data(), token_offset.second
-                );
+                final_doc_tokens_bin.write(token_buffer.data(), token_offset.second);
 
                 all_doc_token_offsets.emplace_back(
                     current_token_pos, token_offset.second
@@ -454,9 +426,7 @@ void merge_indices(
     final_docs_idx.close();
 
     // Write final document tokens index
-    final_doc_tokens_idx.write(
-        (char *)&total_doc_tokens, sizeof(total_doc_tokens)
-    );
+    final_doc_tokens_idx.write((char *)&total_doc_tokens, sizeof(total_doc_tokens));
     for (const auto &offset : all_doc_token_offsets) {
         final_doc_tokens_idx.write((char *)&offset.first, sizeof(uint64_t));
         final_doc_tokens_idx.write((char *)&offset.second, sizeof(uint64_t));
@@ -524,9 +494,7 @@ void merge_indices(
 
     uint32_t num_unique_tokens = 0;
     size_t tokens_count_pos = final_tokens_idx.tellp();
-    final_tokens_idx.write(
-        (char *)&num_unique_tokens, sizeof(num_unique_tokens)
-    );
+    final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
 
     // K-way merge: process tokens in sorted order
     while (!cursors.empty()) {
@@ -572,13 +540,10 @@ void merge_indices(
                 posting_files[pi].read((char *)&count, sizeof(count));
 
                 vector<int32_t> positions(count);
-                posting_files[pi].read(
-                    (char *)positions.data(), count * sizeof(int32_t)
-                );
+                posting_files[pi].read((char *)positions.data(), count * sizeof(int32_t));
 
                 int32_t adjusted_docid = docid + doc_offset;
-                if (doc_ids_to_include.find(adjusted_docid) !=
-                    doc_ids_to_include.end()) {
+                if (doc_ids_to_include.find(adjusted_docid) != doc_ids_to_include.end()) {
                     merged_title[adjusted_docid] = positions;
                 }
             }
@@ -592,13 +557,10 @@ void merge_indices(
                 posting_files[pi].read((char *)&count, sizeof(count));
 
                 vector<int32_t> positions(count);
-                posting_files[pi].read(
-                    (char *)positions.data(), count * sizeof(int32_t)
-                );
+                posting_files[pi].read((char *)positions.data(), count * sizeof(int32_t));
 
                 int32_t adjusted_docid = docid + doc_offset;
-                if (doc_ids_to_include.find(adjusted_docid) !=
-                    doc_ids_to_include.end()) {
+                if (doc_ids_to_include.find(adjusted_docid) != doc_ids_to_include.end()) {
                     merged_body[adjusted_docid] = positions;
                 }
             }
@@ -616,9 +578,7 @@ void merge_indices(
                 int32_t count = static_cast<int32_t>(p.second.size());
                 final_postings.write((char *)&docid, sizeof(docid));
                 final_postings.write((char *)&count, sizeof(count));
-                final_postings.write(
-                    (char *)p.second.data(), count * sizeof(int32_t)
-                );
+                final_postings.write((char *)p.second.data(), count * sizeof(int32_t));
             }
 
             // Write merged body postings
@@ -629,9 +589,7 @@ void merge_indices(
                 int32_t count = static_cast<int32_t>(p.second.size());
                 final_postings.write((char *)&docid, sizeof(docid));
                 final_postings.write((char *)&count, sizeof(count));
-                final_postings.write(
-                    (char *)p.second.data(), count * sizeof(int32_t)
-                );
+                final_postings.write((char *)p.second.data(), count * sizeof(int32_t));
             }
 
             uint64_t posting_end = final_postings.tellp();
@@ -640,13 +598,9 @@ void merge_indices(
             uint16_t token_len = static_cast<uint16_t>(min_token.size());
             final_tokens_idx.write((char *)&token_len, sizeof(token_len));
             final_tokens_idx.write(min_token.data(), token_len);
-            final_tokens_idx.write(
-                (char *)&posting_start, sizeof(posting_start)
-            );
+            final_tokens_idx.write((char *)&posting_start, sizeof(posting_start));
             uint64_t posting_length = posting_end - posting_start;
-            final_tokens_idx.write(
-                (char *)&posting_length, sizeof(posting_length)
-            );
+            final_tokens_idx.write((char *)&posting_length, sizeof(posting_length));
 
             num_unique_tokens++;
         }
@@ -703,9 +657,7 @@ void merge_indices(
 
     // Update token count
     final_tokens_idx.seekp(tokens_count_pos);
-    final_tokens_idx.write(
-        (char *)&num_unique_tokens, sizeof(num_unique_tokens)
-    );
+    final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
 
     // Close all files
     for (auto &f : posting_files) {
@@ -722,8 +674,7 @@ void merge_indices(
     final_tokens_idx.close();
 
     if (verbose) {
-        cout << "Merge complete! Final index written to " << final_index_dir
-             << endl;
+        cout << "Merge complete! Final index written to " << final_index_dir << endl;
         cout << "Total unique tokens: " << num_unique_tokens << endl;
     }
 }
@@ -750,8 +701,7 @@ IndexBuildResult build_tiered_index(
     size_t max_memory_bytes = max_memory_mb * 1024 * 1024;
 
     if (verbose) {
-        cout << "Building index with memory limit: " << max_memory_mb << " MB"
-             << endl;
+        cout << "Building index with memory limit: " << max_memory_mb << " MB" << endl;
         if (percentiles.empty()) {
             cout << "Creating single-tier index (no percentile splits)" << endl;
         } else {
@@ -771,8 +721,7 @@ IndexBuildResult build_tiered_index(
     int num_documents = count_documents(filename, verbose);
     auto counting_end_time = high_resolution_clock::now();
     double counting_total_time =
-        duration_cast<duration<double>>(counting_end_time - counting_start_time)
-            .count();
+        duration_cast<duration<double>>(counting_end_time - counting_start_time).count();
 
     // Build partial indices
     auto tokenization_start_time = high_resolution_clock::now();
@@ -781,9 +730,7 @@ IndexBuildResult build_tiered_index(
     );
     auto tokenization_end_time = high_resolution_clock::now();
     double tokenization_time =
-        duration_cast<duration<double>>(
-            tokenization_end_time - tokenization_start_time
-        )
+        duration_cast<duration<double>>(tokenization_end_time - tokenization_start_time)
             .count();
 
     // Determine tier splits based on BM25 scores
@@ -793,24 +740,18 @@ IndexBuildResult build_tiered_index(
     );
     auto bm25_end_time = high_resolution_clock::now();
     double bm25_time =
-        duration_cast<duration<double>>(bm25_end_time - bm25_start_time)
-            .count();
+        duration_cast<duration<double>>(bm25_end_time - bm25_start_time).count();
 
     // Merge partial indices into tiered indices
     auto merge_start_time = high_resolution_clock::now();
     merge_tiered_indices(
-        partial_result.partial_index_dirs,
-        index_dir,
-        tier_split.tier_doc_ids,
-        verbose
+        partial_result.partial_index_dirs, index_dir, tier_split.tier_doc_ids, verbose
     );
     auto merge_end_time = high_resolution_clock::now();
     double merge_time =
-        duration_cast<duration<double>>(merge_end_time - merge_start_time)
-            .count();
+        duration_cast<duration<double>>(merge_end_time - merge_start_time).count();
 
-    auto total_time =
-        counting_total_time + tokenization_time + bm25_time + merge_time;
+    auto total_time = counting_total_time + tokenization_time + bm25_time + merge_time;
 
     if (verbose) {
         cout << "\nTotal time taken: " << total_time << " s" << endl;
@@ -823,8 +764,8 @@ IndexBuildResult build_tiered_index(
 
         cout << "\nTiered index created successfully!" << endl;
         for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
-            cout << "Tier " << (i + 1) << ": " << index_dir << "/tier_"
-                 << (i + 1) << endl;
+            cout << "Tier " << (i + 1) << ": " << index_dir << "/tier_" << (i + 1)
+                 << endl;
         }
     }
 
@@ -837,9 +778,8 @@ IndexBuildResult build_tiered_index(
     result.num_documents = num_documents;
 
     for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
-        result.tier_doc_counts.push_back(
-            static_cast<int>(tier_split.tier_doc_ids[i].size())
-        );
+        result.tier_doc_counts.push_back(static_cast<int>(tier_split.tier_doc_ids[i].size(
+        )));
         result.tier_paths.push_back(index_dir + "/tier_" + to_string(i + 1));
     }
 
@@ -862,17 +802,20 @@ void bind_inverted_index_builder(py::module_ &m) {
                           "s documents=" + to_string(r.num_documents) +
                           " tiers=" + to_string(r.tier_paths.size());
             for (size_t i = 0; i < r.tier_doc_counts.size(); i++) {
-                repr += " tier" + to_string(i + 1) + "=" + to_string(r.tier_doc_counts[i]);
+                repr +=
+                    " tier" + to_string(i + 1) + "=" + to_string(r.tier_doc_counts[i]);
             }
             repr += ">";
             return repr;
         });
 
-    m.def("build_tiered_index",
-          &build_tiered_index,
-          py::arg("filename"),
-          py::arg("index_dir"),
-          py::arg("percentiles") = vector<double>(),
-          py::arg("max_memory_mb") = 500,
-          py::arg("verbose") = false);
+    m.def(
+        "build_tiered_index",
+        &build_tiered_index,
+        py::arg("filename"),
+        py::arg("index_dir"),
+        py::arg("percentiles") = vector<double>(),
+        py::arg("max_memory_mb") = 500,
+        py::arg("verbose") = false
+    );
 }

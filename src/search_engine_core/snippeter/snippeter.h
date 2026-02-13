@@ -1,12 +1,14 @@
 #ifndef SNIPPETER_H
 #define SNIPPETER_H
 
+#include <set>
 #include <string>
 #include <vector>
-#include <set>
 
 #include "../common/types.h"
 #include "../tokenizer/tokenizer.h"
+
+using namespace std;
 
 struct WindowRanking {
     int query_occurrences;
@@ -18,42 +20,38 @@ struct WindowRanking {
 };
 
 class Snippeter {
-public:
+  public:
     Snippeter(
-        const std::vector<std::string> &queries,
+        const vector<string> &queries,
         size_t window_size = 250,
-        const std::string &highlight_start = "[bold yellow]",
-        const std::string &highlight_end = "[/bold yellow]"
+        const string &highlight_start = "[bold yellow]",
+        const string &highlight_end = "[/bold yellow]"
     );
 
-    std::string get_highlighted_title(const Document &doc);
-    std::string get_highlighted_snippet(const Document &doc);
+    string get_highlighted_title(const Document &doc);
+    string get_highlighted_snippet(const Document &doc);
 
-private:
+  private:
     Tokenizer tokenizer;
     size_t window_size;
-    std::string highlight_start;
-    std::string highlight_end;
-    std::vector<std::vector<std::string>> stemmed_queries;
+    string highlight_start;
+    string highlight_end;
+    vector<vector<string>> stemmed_queries;
 
-    std::pair<std::string, std::vector<StemmedToken>>
-    get_snippet(const std::string &body,
-                const std::vector<StemmedToken> &body_tokens);
+    pair<string, vector<StemmedToken>>
+    get_snippet(const string &body, const vector<StemmedToken> &body_tokens);
 
-    std::vector<std::vector<StemmedToken>>
-    get_body_windows(const std::vector<StemmedToken> &body_tokens);
+    vector<vector<StemmedToken>> get_body_windows(const vector<StemmedToken> &body_tokens
+    );
 
-    std::vector<size_t>
-    find_query_matches(const std::vector<StemmedToken> &tokens,
-                       const std::vector<std::string> &query);
+    vector<size_t>
+    find_query_matches(const vector<StemmedToken> &tokens, const vector<string> &query);
 
     WindowRanking
-    rank_window(const std::string &body,
-                const std::vector<StemmedToken> &window_tokens);
+    rank_window(const string &body, const vector<StemmedToken> &window_tokens);
 
-    std::string
-    highlight_string(const std::string &input,
-                     const std::vector<StemmedToken> &input_tokens);
+    string
+    highlight_string(const string &input, const vector<StemmedToken> &input_tokens);
 };
 
 #endif

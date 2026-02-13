@@ -6,17 +6,19 @@
 
 #include "../common/types.h"
 
+using namespace std;
+
 class Tokenizer {
   public:
     Tokenizer();
     ~Tokenizer();
 
-    std::vector<StemmedToken> tokenize(const std::string &input) const;
+    vector<StemmedToken> tokenize(const string &input) const;
 
   private:
     sb_stemmer *stemmer;
 
-    void removeNonAlnumAndLowercase(std::string &str) const;
+    void removeNonAlnumAndLowercase(string &str) const;
     bool isAscii(unsigned char c) const;
     bool isTokenSeparator(unsigned char c) const;
 };

@@ -14,8 +14,8 @@ InvertedIndexBuilder::InvertedIndexBuilder(const string &index_dir) {
     doc_tokens_out.open(base_dir / "document_tokens.bin", ios::binary);
 
     if (!docs_out.is_open()) {
-        cerr << "Failed to open documents.bin for writing in index dir: "
-             << index_dir << "\n";
+        cerr << "Failed to open documents.bin for writing in index dir: " << index_dir
+             << "\n";
         throw runtime_error("failed to open documents.bin");
     }
 
@@ -72,10 +72,7 @@ int InvertedIndexBuilder::register_document(
 }
 
 void InvertedIndexBuilder::add_token(
-    const StemmedToken &token,
-    int doc_idx,
-    int token_position,
-    DocumentField field
+    const StemmedToken &token, int doc_idx, int token_position, DocumentField field
 ) {
     auto it = token_idxs.find(token.stemmed);
     int token_idx;
@@ -197,8 +194,7 @@ int InvertedIndexBuilder::get_doc_count() const {
 }
 
 void InvertedIndexBuilder::write_posting_list(
-    ofstream &postings,
-    const unordered_map<int, vector<int>> &pl
+    ofstream &postings, const unordered_map<int, vector<int>> &pl
 ) {
     int32_t size = static_cast<int32_t>(pl.size());
     postings.write((char *)&size, sizeof(size));
@@ -221,8 +217,7 @@ void InvertedIndexBuilder::write_string(ofstream &out, const string &s) {
 }
 
 void InvertedIndexBuilder::write_stemmed_tokens(
-    ofstream &out,
-    const vector<StemmedToken> &v
+    ofstream &out, const vector<StemmedToken> &v
 ) {
     uint32_t count = v.size();
     out.write((char *)&count, sizeof(count));

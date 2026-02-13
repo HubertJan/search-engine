@@ -2,10 +2,10 @@
 
 namespace py = pybind11;
 
-void bind_tokenizer(py::module_&);
-void bind_snippeter(py::module_&);
-void bind_inverted_index(py::module_&);
-void bind_inverted_index_builder(py::module_&);
+void bind_tokenizer(py::module_ &);
+void bind_snippeter(py::module_ &);
+void bind_inverted_index(py::module_ &);
+void bind_inverted_index_builder(py::module_ &);
 
 PYBIND11_MODULE(search_engine_core, m) {
     bind_tokenizer(m);

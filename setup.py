@@ -39,7 +39,7 @@ ext_modules = [
     Pybind11Extension(
         "search_engine_core",
         [
-            "src/search_engine_core/py_bindings.cpp",
+            "src/search_engine_core/search_engine_core.cpp",
             "src/search_engine_core/tokenizer/tokenizer.cpp",
             "src/search_engine_core/tokenizer/py_tokenizer.cpp",
             "src/search_engine_core/snippeter/snippeter.cpp",

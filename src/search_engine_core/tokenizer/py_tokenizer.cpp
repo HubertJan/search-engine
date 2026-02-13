@@ -3,6 +3,7 @@
 
 #include "tokenizer.h"
 
+using namespace std;
 namespace py = pybind11;
 
 void bind_tokenizer(py::module_ &m) {
@@ -13,8 +14,7 @@ void bind_tokenizer(py::module_ &m) {
         .def_readwrite("end", &StemmedToken::end)
         .def("__repr__", [](const StemmedToken &t) {
             return "<StemmedToken stemmed='" + t.stemmed +
-                   "' start=" + std::to_string(t.start) +
-                   " end=" + std::to_string(t.end) + ">";
+                   "' start=" + to_string(t.start) + " end=" + to_string(t.end) + ">";
         });
 
     py::class_<Tokenizer>(m, "Tokenizer")

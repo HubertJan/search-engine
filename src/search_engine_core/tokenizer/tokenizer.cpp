@@ -4,19 +4,21 @@
 
 #include "tokenizer.h"
 
-const std::unordered_set<std::string> STOPWORDS = {
+using namespace std;
+
+const unordered_set<string> STOPWORDS = {
     "a",    "an",   "and",  "are",  "as",   "at",    "be",   "but",   "by",
     "for",  "if",   "in",   "into", "is",   "it",    "no",   "not",   "of",
     "on",   "or",   "such", "that", "the",  "their", "then", "there", "these",
     "they", "this", "to",   "was",  "will", "with"
 };
 
-const std::unordered_set<char> SUPPORTED_CHARS = {'_', '-', '+'};
+const unordered_set<char> SUPPORTED_CHARS = {'_', '-', '+'};
 
 Tokenizer::Tokenizer() {
     stemmer = sb_stemmer_new("english", nullptr);
     if (!stemmer) {
-        throw std::runtime_error("Failed to initialize Snowball stemmer");
+        throw runtime_error("Failed to initialize Snowball stemmer");
     }
 }
 
@@ -24,9 +26,9 @@ Tokenizer::~Tokenizer() {
     sb_stemmer_delete(stemmer);
 }
 
-std::vector<StemmedToken> Tokenizer::tokenize(const std::string &input) const {
+vector<StemmedToken> Tokenizer::tokenize(const string &input) const {
     const size_t input_length = input.size();
-    std::vector<StemmedToken> tokens;
+    vector<StemmedToken> tokens;
 
     size_t i = 0;
     while (i < input_length) {
@@ -41,7 +43,7 @@ std::vector<StemmedToken> Tokenizer::tokenize(const std::string &input) const {
         if (start == end)
             continue;
 
-        std::string token = input.substr(start, end - start);
+        string token = input.substr(start, end - start);
         removeNonAlnumAndLowercase(token);
 
         if (token.empty())
@@ -56,9 +58,7 @@ std::vector<StemmedToken> Tokenizer::tokenize(const std::string &input) const {
             continue;
 
         tokens.push_back(
-            {std::string(
-                 reinterpret_cast<const char *>(stemmed), sb_stemmer_length(stemmer)
-             ),
+            {string(reinterpret_cast<const char *>(stemmed), sb_stemmer_length(stemmer)),
              start,
              end}
         );
@@ -67,11 +67,11 @@ std::vector<StemmedToken> Tokenizer::tokenize(const std::string &input) const {
     return tokens;
 }
 
-void Tokenizer::removeNonAlnumAndLowercase(std::string &str) const {
+void Tokenizer::removeNonAlnumAndLowercase(string &str) const {
     size_t dst = 0;
     for (unsigned char c : str) {
-        if (std::isalnum(c)) {
-            str[dst++] = std::tolower(c);
+        if (isalnum(c)) {
+            str[dst++] = tolower(c);
         }
     }
     str.resize(dst);
@@ -82,7 +82,7 @@ bool Tokenizer::isAscii(unsigned char c) const {
 }
 
 bool Tokenizer::isTokenSeparator(unsigned char c) const {
-    if (std::isalnum(c))
+    if (isalnum(c))
         return false;
     if (SUPPORTED_CHARS.count(c))
         return false;

@@ -1,5 +1,7 @@
 #include "bm25.h"
 
+using namespace std;
+
 void BM25Stats::compute_avg_doc_length() {
     if (total_documents == 0) {
         avg_doc_length = 0.0;
@@ -12,12 +14,7 @@ void BM25Stats::compute_avg_doc_length() {
     avg_doc_length = static_cast<double>(total_length) / total_documents;
 }
 
-double compute_bm25_score(
-    int doc_id,
-    const BM25Stats &stats,
-    double k1,
-    double b
-) {
+double compute_bm25_score(int doc_id, const BM25Stats &stats, double k1, double b) {
     double score = 0.0;
     int doc_length = stats.doc_lengths.at(doc_id);
 
@@ -28,7 +25,7 @@ double compute_bm25_score(
     const auto &term_freqs = it->second;
 
     for (const auto &entry : term_freqs) {
-        const std::string &term = entry.first;
+        const string &term = entry.first;
         int tf = entry.second;
         int df = stats.term_doc_freq.at(term);
 
@@ -36,9 +33,8 @@ double compute_bm25_score(
         double idf = log((stats.total_documents - df + 0.5) / (df + 0.5) + 1.0);
 
         // BM25 formula
-        double norm =
-            tf * (k1 + 1.0) /
-            (tf + k1 * (1.0 - b + b * doc_length / stats.avg_doc_length));
+        double norm = tf * (k1 + 1.0) /
+                      (tf + k1 * (1.0 - b + b * doc_length / stats.avg_doc_length));
 
         score += idf * norm;
     }

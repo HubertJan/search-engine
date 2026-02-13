@@ -2,66 +2,58 @@
 
 #include "inverted_index.h"
 
-using std::filesystem::path;
+using namespace std;
+using filesystem::path;
 
-// -------- Constructor --------
-
-InvertedIndex::InvertedIndex(const std::string& index_dir)
-    : base_dir(index_dir) {
+InvertedIndex::InvertedIndex(const string &index_dir) : base_dir(index_dir) {
     load_token_index();
     load_index("documents.idx", document_ranges);
     load_index("document_tokens.idx", document_token_ranges);
 
-    postings_in.open(base_dir / "postings.bin", std::ios::binary);
-    document_tokens_in.open(base_dir / "document_tokens.bin", std::ios::binary);
-    documents_in.open(base_dir / "documents.bin", std::ios::binary);
+    postings_in.open(base_dir / "postings.bin", ios::binary);
+    document_tokens_in.open(base_dir / "document_tokens.bin", ios::binary);
+    documents_in.open(base_dir / "documents.bin", ios::binary);
 
     if (!postings_in || !document_tokens_in || !documents_in)
-        throw std::runtime_error("Cannot open one or more binary data files");
+        throw runtime_error("Cannot open one or more binary data files");
 }
-
-// -------- Public API --------
 
 size_t InvertedIndex::document_count() const {
     return document_ranges.size();
 }
 
-std::optional<PostingLists> InvertedIndex::get_postings(const std::string& token) {
+optional<PostingLists> InvertedIndex::get_postings(const string &token) {
     auto it = token_ranges.find(token);
     if (it == token_ranges.end())
-        return std::nullopt;
+        return nullopt;
 
     postings_in.seekg(it->second.offset);
 
-    return PostingLists{
-        read_posting_list(postings_in),
-        read_posting_list(postings_in)
-    };
+    return PostingLists{read_posting_list(postings_in), read_posting_list(postings_in)};
 }
 
-std::optional<DocumentTokens> InvertedIndex::get_document_tokens(int docid) {
+optional<DocumentTokens> InvertedIndex::get_document_tokens(int docid) {
     if (docid < 0 || docid >= static_cast<int>(document_token_ranges.size()))
-        return std::nullopt;
+        return nullopt;
 
-    const auto& r = document_token_ranges[docid];
+    const auto &r = document_token_ranges[docid];
     document_tokens_in.seekg(r.offset);
 
     return DocumentTokens{
-        read_tokens(document_tokens_in),
-        read_tokens(document_tokens_in)
+        read_tokens(document_tokens_in), read_tokens(document_tokens_in)
     };
 }
 
-std::optional<Document> InvertedIndex::get_document(int docid) {
+optional<Document> InvertedIndex::get_document(int docid) {
     if (docid < 0 || docid >= static_cast<int>(document_ranges.size()))
-        return std::nullopt;
+        return nullopt;
 
-    const auto& r = document_ranges[docid];
+    const auto &r = document_ranges[docid];
     documents_in.seekg(r.offset);
 
     auto tokens_opt = get_document_tokens(docid);
     if (!tokens_opt)
-        return std::nullopt;
+        return nullopt;
 
     return Document{
         read_string(documents_in),
@@ -72,65 +64,61 @@ std::optional<Document> InvertedIndex::get_document(int docid) {
     };
 }
 
-// -------- Private helpers --------
-
-std::vector<int32_t> InvertedIndex::read_int_vector(std::istream& in, size_t count) {
-    std::vector<int32_t> vec(count);
+vector<int32_t> InvertedIndex::read_int_vector(istream &in, size_t count) {
+    vector<int32_t> vec(count);
     if (count)
-        in.read(reinterpret_cast<char*>(vec.data()), count * sizeof(int32_t));
+        in.read(reinterpret_cast<char *>(vec.data()), count * sizeof(int32_t));
     return vec;
 }
 
 void InvertedIndex::load_token_index() {
-    std::ifstream in(base_dir / "tokens.idx", std::ios::binary);
+    ifstream in(base_dir / "tokens.idx", ios::binary);
     if (!in)
-        throw std::runtime_error("Cannot open tokens.idx");
+        throw runtime_error("Cannot open tokens.idx");
 
     uint32_t N;
-    in.read(reinterpret_cast<char*>(&N), sizeof(N));
+    in.read(reinterpret_cast<char *>(&N), sizeof(N));
 
     for (uint32_t i = 0; i < N; ++i) {
         uint16_t len;
-        in.read(reinterpret_cast<char*>(&len), sizeof(len));
+        in.read(reinterpret_cast<char *>(&len), sizeof(len));
 
-        std::string token(len, '\0');
+        string token(len, '\0');
         in.read(token.data(), len);
 
         ByteRange r;
-        in.read(reinterpret_cast<char*>(&r.offset), sizeof(r.offset));
-        in.read(reinterpret_cast<char*>(&r.length), sizeof(r.length));
+        in.read(reinterpret_cast<char *>(&r.offset), sizeof(r.offset));
+        in.read(reinterpret_cast<char *>(&r.length), sizeof(r.length));
 
-        token_ranges.emplace(std::move(token), r);
+        token_ranges.emplace(move(token), r);
     }
 }
 
-void InvertedIndex::load_index(const std::string& filename,
-                               std::vector<ByteRange>& ranges) {
-    std::ifstream in(base_dir / filename, std::ios::binary);
+void InvertedIndex::load_index(const string &filename, vector<ByteRange> &ranges) {
+    ifstream in(base_dir / filename, ios::binary);
     if (!in)
-        throw std::runtime_error("Cannot open " + filename);
+        throw runtime_error("Cannot open " + filename);
 
     uint32_t count;
-    in.read(reinterpret_cast<char*>(&count), sizeof(count));
+    in.read(reinterpret_cast<char *>(&count), sizeof(count));
     ranges.resize(count);
 
-    for (auto& r : ranges) {
-        in.read(reinterpret_cast<char*>(&r.offset), sizeof(r.offset));
-        in.read(reinterpret_cast<char*>(&r.length), sizeof(r.length));
+    for (auto &r : ranges) {
+        in.read(reinterpret_cast<char *>(&r.offset), sizeof(r.offset));
+        in.read(reinterpret_cast<char *>(&r.length), sizeof(r.length));
     }
 }
 
-std::unordered_map<int, std::vector<int>>
-InvertedIndex::read_posting_list(std::ifstream& in) {
-    std::unordered_map<int, std::vector<int>> pl;
+unordered_map<int, vector<int>> InvertedIndex::read_posting_list(ifstream &in) {
+    unordered_map<int, vector<int>> pl;
 
     int32_t doc_count;
-    in.read(reinterpret_cast<char*>(&doc_count), sizeof(doc_count));
+    in.read(reinterpret_cast<char *>(&doc_count), sizeof(doc_count));
 
     for (int32_t i = 0; i < doc_count; ++i) {
         int32_t docid, pos_count;
-        in.read(reinterpret_cast<char*>(&docid), sizeof(docid));
-        in.read(reinterpret_cast<char*>(&pos_count), sizeof(pos_count));
+        in.read(reinterpret_cast<char *>(&docid), sizeof(docid));
+        in.read(reinterpret_cast<char *>(&pos_count), sizeof(pos_count));
 
         pl[docid] = read_int_vector(in, pos_count);
     }
@@ -138,34 +126,34 @@ InvertedIndex::read_posting_list(std::ifstream& in) {
     return pl;
 }
 
-std::string InvertedIndex::read_string(std::ifstream& in) {
+string InvertedIndex::read_string(ifstream &in) {
     uint32_t len;
-    in.read(reinterpret_cast<char*>(&len), sizeof(len));
+    in.read(reinterpret_cast<char *>(&len), sizeof(len));
 
     if (len == 0)
         return {};
 
-    std::string s(len, '\0');
+    string s(len, '\0');
     in.read(s.data(), len);
     return s;
 }
 
-std::vector<StemmedToken> InvertedIndex::read_tokens(std::ifstream& in) {
+vector<StemmedToken> InvertedIndex::read_tokens(ifstream &in) {
     uint32_t count;
-    in.read(reinterpret_cast<char*>(&count), sizeof(count));
+    in.read(reinterpret_cast<char *>(&count), sizeof(count));
 
-    std::vector<StemmedToken> tokens(count);
+    vector<StemmedToken> tokens(count);
 
-    for (auto& t : tokens) {
+    for (auto &t : tokens) {
         uint32_t stem_len;
-        in.read(reinterpret_cast<char*>(&stem_len), sizeof(stem_len));
+        in.read(reinterpret_cast<char *>(&stem_len), sizeof(stem_len));
 
         t.stemmed.resize(stem_len);
         if (stem_len)
             in.read(t.stemmed.data(), stem_len);
 
-        in.read(reinterpret_cast<char*>(&t.start), sizeof(t.start));
-        in.read(reinterpret_cast<char*>(&t.end), sizeof(t.end));
+        in.read(reinterpret_cast<char *>(&t.start), sizeof(t.start));
+        in.read(reinterpret_cast<char *>(&t.end), sizeof(t.end));
     }
 
     return tokens;
