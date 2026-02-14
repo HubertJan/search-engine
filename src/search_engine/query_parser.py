@@ -127,7 +127,7 @@ def make_implicit_or(tokens):
 explicit_expr = infixNotation(
     base_atom,
     [
-        ("-", 1, opAssoc.RIGHT, lambda t: make_not_node(t[0])),
+        ("NOT", 1, opAssoc.RIGHT, lambda t: make_not_node(t[0])),
         ("&", 2, opAssoc.LEFT, lambda t: make_binary_chain(t[0], AndNode)),
         ("AND", 2, opAssoc.LEFT, lambda t: make_binary_chain(t[0], AndNode)),
         ("OR", 2, opAssoc.LEFT, lambda t: make_binary_chain(t[0], OrNode)),
