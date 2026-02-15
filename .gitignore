@@ -212,14 +212,7 @@ __marimo__/
 # Search Engine Data
 msmarco-data
 
-# Persistent Index
-index_**
-
-data
-y.txt
+/indexes
+/data
 *.sh
 ranking_model.pth
-
-
-# Ignore C++ indexer binary
-build_inverted_index

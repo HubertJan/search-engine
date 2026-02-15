@@ -19,7 +19,6 @@ class InvertedIndex {
     size_t document_count() const;
 
     optional<PostingLists> get_postings(const string &token);
-    optional<DocumentTokens> get_document_tokens(int docid);
     optional<Document> get_document(int docid);
 
   private:
@@ -28,11 +27,9 @@ class InvertedIndex {
     path base_dir;
 
     unordered_map<string, ByteRange> token_ranges;
-    vector<ByteRange> document_token_ranges;
     vector<ByteRange> document_ranges;
 
     ifstream postings_in;
-    ifstream document_tokens_in;
     ifstream documents_in;
 
     // Index loading

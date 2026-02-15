@@ -1,13 +1,22 @@
+from pathlib import Path
 import pytest
 
 import search_engine.search as search
 from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import AndNode, TextNode
-
+from search_engine_core import build_tiered_index
 
 @pytest.fixture(scope="module")
 def inverted_index():
-    return InvertedIndex.from_directory(index_directory="data/testing_index_cpp/tier_1")
+    result = build_tiered_index(
+        filename=str(Path(__file__).parent / "data" / "testing.tsv"),
+        index_dir=str(Path(__file__).parents[1] / "indexes" / "test_index"),
+        percentiles=[],
+        verbose=False,
+    )
+    assert len(result.tier_paths) == 1
+    tier_path = result.tier_paths[0]
+    return InvertedIndex.from_directory(index_dir=tier_path)
 
 
 def test_dog_search(inverted_index):

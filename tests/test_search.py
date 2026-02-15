@@ -1,7 +1,8 @@
+from pathlib import Path
 import pytest
 
 import search_engine.search as search
-from inverted_index import build_tiered_index
+from search_engine_core import build_tiered_index
 from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import AndNode, NotNode, OrNode, TextNode
 
@@ -9,14 +10,14 @@ from search_engine.query_parser import AndNode, NotNode, OrNode, TextNode
 @pytest.fixture(scope="module")
 def inverted_index() -> InvertedIndex:
     result = build_tiered_index(
-        filename="/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny.txt",
-        index_dir="/Users/huberttomaszczak/Documents/GitHub/search-engine/data/tiny_index_cpp",
+        filename=str(Path(__file__).parent / "data" / "tiny.tsv"),
+        index_dir=str(Path(__file__).parents[1] / "indexes" / "tiny_index"),
         percentiles=[],
         verbose=False,
     )
     assert len(result.tier_paths) == 1
     tier_path = result.tier_paths[0]
-    return InvertedIndex.from_directory(index_directory=tier_path)
+    return InvertedIndex.from_directory(index_dir=tier_path)
 
 
 def test_simple_search(inverted_index):

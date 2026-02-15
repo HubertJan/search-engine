@@ -36,7 +36,6 @@ def detect_tiers(index_path: Path) -> list[str]:
             has_index_files = (
                 (item / "documents.idx").exists()
                 and (item / "tokens.idx").exists()
-                and (item / "document_tokens.idx").exists()
             )
             if has_index_files:
                 tiers.append(item.name)
@@ -90,7 +89,7 @@ def search(
     if index_path is None:
         index_path_str = Prompt.ask(
             "[bold cyan]Enter path to index directory or text file[/bold cyan]",
-            default="data/tiny_index",
+            default="indexes/small_index",
         )
     else:
         index_path_str = index_path
@@ -105,7 +104,7 @@ def search(
     # Handle text file vs index directory
     if index_path_obj.is_file():
         console.print("[yellow]Text file detected. Building index...[/yellow]")
-        default_output_dir = str(index_path_obj.parent / f"{index_path_obj.stem}_index")
+        default_output_dir = str(f"indexes/{index_path_obj.stem}_index")
         output_dir = Prompt.ask(
             "[bold cyan]Enter output directory for the index[/bold cyan]",
             default=default_output_dir,

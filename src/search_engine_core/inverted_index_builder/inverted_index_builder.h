@@ -40,19 +40,11 @@ class InvertedIndexBuilder {
     int get_doc_count() const;
 
   private:
-    // token -> index
     unordered_map<string, int> token_idxs;
-
-    // token_idx -> (doc_id -> positions)
     vector<unordered_map<int, vector<int>>> title_postings;
     vector<unordered_map<int, vector<int>>> body_postings;
-
-    // document storage
     ofstream docs_out;
-    ofstream doc_tokens_out;
-
     vector<pair<uint64_t, uint64_t>> doc_offsets;
-    vector<pair<uint64_t, uint64_t>> doc_token_offsets;
 
     int doc_count = 0;
     fs::path base_dir;

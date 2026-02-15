@@ -13,7 +13,7 @@ from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
 from search_engine.ltr import FeatureExtractor, FEATURE_NAMES
-from search_engine_core import Document, Tokenizer, DocumentTokens
+from search_engine_core import Document, Tokenizer
 
 logger = logging.getLogger("DatasetProcessing")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

@@ -8,7 +8,7 @@ from typing import Self
 
 from search_engine_core import (
     InvertedIndex as CppInvertedIndex,
-    Document, DocumentTokens, PostingLists
+    Document, PostingLists
 )
 
 
@@ -37,10 +37,10 @@ class InvertedIndex:
         return self._tokens_cache
 
     @classmethod
-    def from_directory(cls, index_directory: str) -> Self:
+    def from_directory(cls, index_dir: str) -> Self:
         """Load inverted index from directory (C++ implementation)."""
         inverted_index = cls()
-        inverted_index._cpp_index = CppInvertedIndex(index_directory)
+        inverted_index._cpp_index = CppInvertedIndex(index_dir)
         return inverted_index
 
     def get_postings(self, token: str) -> tuple[dict, dict]:

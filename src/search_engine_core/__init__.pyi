@@ -46,14 +46,6 @@ class PostingLists:
     def __repr__(self) -> str: ...
 
 
-class DocumentTokens:
-    title_tokens: list[StemmedToken]
-    body_tokens: list[StemmedToken]
-
-    def __init__(self) -> None: ...
-    def __repr__(self) -> str: ...
-
-
 class Document:
     id: str
     url: str
@@ -68,7 +60,8 @@ class Document:
         url: str,
         title: str,
         body: str,
-        tokens: DocumentTokens
+        title_tokens: list[StemmedToken],
+        body_tokens: list[StemmedToken]
     ) -> None: ...
     def __repr__(self) -> str: ...
 
@@ -79,7 +72,6 @@ class InvertedIndex:
 
     def document_count(self) -> int: ...
     def get_postings(self, token: str) -> Optional[PostingLists]: ...
-    def get_document_tokens(self, docid: int) -> Optional[DocumentTokens]: ...
     def get_document(self, docid: int) -> Optional[Document]: ...
 
 

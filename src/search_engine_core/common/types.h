@@ -25,11 +25,6 @@ struct PostingLists {
     unordered_map<int, vector<int>> body;
 };
 
-struct DocumentTokens {
-    vector<StemmedToken> title_tokens;
-    vector<StemmedToken> body_tokens;
-};
-
 struct Document {
     string id;
     string url;

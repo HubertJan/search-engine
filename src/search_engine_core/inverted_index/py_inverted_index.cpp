@@ -16,15 +16,6 @@ void bind_inverted_index(py::module_ &m) {
                    " body_docs=" + to_string(pl.body.size()) + ">";
         });
 
-    py::class_<DocumentTokens>(m, "DocumentTokens")
-        .def(py::init<>())
-        .def_readwrite("title_tokens", &DocumentTokens::title_tokens)
-        .def_readwrite("body_tokens", &DocumentTokens::body_tokens)
-        .def("__repr__", [](const DocumentTokens &dt) {
-            return "<DocumentTokens title_tokens=" + to_string(dt.title_tokens.size()) +
-                   " body_tokens=" + to_string(dt.body_tokens.size()) + ">";
-        });
-
     py::class_<Document>(m, "Document")
         .def(
             py::init<
@@ -56,7 +47,6 @@ void bind_inverted_index(py::module_ &m) {
         .def(py::init<const string &>(), py::arg("index_dir"))
         .def("document_count", &InvertedIndex::document_count)
         .def("get_postings", &InvertedIndex::get_postings, py::arg("token"))
-        .def("get_document_tokens", &InvertedIndex::get_document_tokens, py::arg("docid"))
         .def("get_document", &InvertedIndex::get_document, py::arg("docid"))
         .def("__repr__", [](const InvertedIndex &idx) {
             return "<InvertedIndex documents=" + to_string(idx.document_count()) + ">";

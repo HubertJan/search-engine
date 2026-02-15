@@ -332,27 +332,12 @@ void merge_indices(
     uint32_t total_docs = 0;
     int cumulative_doc_id = 0;
 
-    // Merge document tokens
-    ofstream final_doc_tokens_bin(final_index_dir + "/document_tokens.bin", ios::binary);
-    ofstream final_doc_tokens_idx(final_index_dir + "/document_tokens.idx", ios::binary);
-
-    vector<pair<uint64_t, uint64_t>> all_doc_token_offsets;
-    uint32_t total_doc_tokens = 0;
-
     for (const auto &partial_dir : partial_index_dirs) {
         ifstream docs_bin(partial_dir + "/documents.bin", ios::binary);
         ifstream docs_idx(partial_dir + "/documents.idx", ios::binary);
 
         if (!docs_bin.is_open() || !docs_idx.is_open()) {
             cerr << "Failed to open documents from " << partial_dir << endl;
-            continue;
-        }
-
-        ifstream doc_tokens_bin(partial_dir + "/document_tokens.bin", ios::binary);
-        ifstream doc_tokens_idx(partial_dir + "/document_tokens.idx", ios::binary);
-
-        if (!doc_tokens_bin.is_open() || !doc_tokens_idx.is_open()) {
-            cerr << "Failed to open document_tokens from " << partial_dir << endl;
             continue;
         }
 
@@ -366,19 +351,8 @@ void merge_indices(
             docs_idx.read((char *)&offsets[i].second, sizeof(uint64_t));
         }
 
-        // Read document token offsets
-        uint32_t num_doc_tokens;
-        doc_tokens_idx.read((char *)&num_doc_tokens, sizeof(num_doc_tokens));
-
-        vector<pair<uint64_t, uint64_t>> token_offsets(num_doc_tokens);
-        for (uint32_t i = 0; i < num_doc_tokens; i++) {
-            doc_tokens_idx.read((char *)&token_offsets[i].first, sizeof(uint64_t));
-            doc_tokens_idx.read((char *)&token_offsets[i].second, sizeof(uint64_t));
-        }
-
         // Copy document data and update offsets (only for included docs)
         uint64_t current_pos = final_docs_bin.tellp();
-        uint64_t current_token_pos = final_doc_tokens_bin.tellp();
 
         for (size_t i = 0; i < offsets.size(); i++) {
             int global_doc_id = cumulative_doc_id + static_cast<int>(i);
@@ -393,27 +367,12 @@ void merge_indices(
                 all_doc_offsets.emplace_back(current_pos, offset.second);
                 current_pos += offset.second;
                 total_docs++;
-
-                // Copy document tokens
-                const auto &token_offset = token_offsets[i];
-                doc_tokens_bin.seekg(token_offset.first);
-                vector<char> token_buffer(token_offset.second);
-                doc_tokens_bin.read(token_buffer.data(), token_offset.second);
-                final_doc_tokens_bin.write(token_buffer.data(), token_offset.second);
-
-                all_doc_token_offsets.emplace_back(
-                    current_token_pos, token_offset.second
-                );
-                current_token_pos += token_offset.second;
-                total_doc_tokens++;
             }
         }
 
         cumulative_doc_id += num_docs;
         docs_bin.close();
         docs_idx.close();
-        doc_tokens_bin.close();
-        doc_tokens_idx.close();
     }
 
     // Write final documents index
@@ -424,15 +383,6 @@ void merge_indices(
     }
     final_docs_bin.close();
     final_docs_idx.close();
-
-    // Write final document tokens index
-    final_doc_tokens_idx.write((char *)&total_doc_tokens, sizeof(total_doc_tokens));
-    for (const auto &offset : all_doc_token_offsets) {
-        final_doc_tokens_idx.write((char *)&offset.first, sizeof(uint64_t));
-        final_doc_tokens_idx.write((char *)&offset.second, sizeof(uint64_t));
-    }
-    final_doc_tokens_bin.close();
-    final_doc_tokens_idx.close();
 
     // K-way merge for postings using cursors for each partial index
     struct TokenCursor {

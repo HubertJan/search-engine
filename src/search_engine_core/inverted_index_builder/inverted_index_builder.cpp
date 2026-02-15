@@ -11,18 +11,10 @@ InvertedIndexBuilder::InvertedIndexBuilder(const string &index_dir) {
     fs::create_directories(base_dir);
 
     docs_out.open(base_dir / "documents.bin", ios::binary);
-    doc_tokens_out.open(base_dir / "document_tokens.bin", ios::binary);
-
     if (!docs_out.is_open()) {
         cerr << "Failed to open documents.bin for writing in index dir: " << index_dir
              << "\n";
         throw runtime_error("failed to open documents.bin");
-    }
-
-    if (!doc_tokens_out.is_open()) {
-        cerr << "Failed to open document_tokens.bin for writing in index dir: "
-             << index_dir << "\n";
-        throw runtime_error("failed to open document_tokens.bin");
     }
 }
 
@@ -31,19 +23,14 @@ InvertedIndexBuilder::InvertedIndexBuilder(InvertedIndexBuilder &&other) noexcep
     title_postings = move(other.title_postings);
     body_postings = move(other.body_postings);
     doc_offsets = move(other.doc_offsets);
-    doc_token_offsets = move(other.doc_token_offsets);
     doc_count = other.doc_count;
     base_dir = move(other.base_dir);
-
     docs_out = move(other.docs_out);
-    doc_tokens_out = move(other.doc_tokens_out);
 }
 
 InvertedIndexBuilder::~InvertedIndexBuilder() {
     if (docs_out.is_open())
         docs_out.close();
-    if (doc_tokens_out.is_open())
-        doc_tokens_out.close();
 }
 
 int InvertedIndexBuilder::register_document(
@@ -59,14 +46,11 @@ int InvertedIndexBuilder::register_document(
     write_string(docs_out, url);
     write_string(docs_out, title);
     write_string(docs_out, body);
+    write_stemmed_tokens(docs_out, title_tokens);
+    write_stemmed_tokens(docs_out, body_tokens);
     uint64_t doc_end = docs_out.tellp();
-    doc_offsets.emplace_back(doc_start, doc_end - doc_start);
 
-    uint64_t token_start = doc_tokens_out.tellp();
-    write_stemmed_tokens(doc_tokens_out, title_tokens);
-    write_stemmed_tokens(doc_tokens_out, body_tokens);
-    uint64_t token_end = doc_tokens_out.tellp();
-    doc_token_offsets.emplace_back(token_start, token_end - token_start);
+    doc_offsets.emplace_back(doc_start, doc_end - doc_start);
 
     return doc_count++;
 }
@@ -142,14 +126,6 @@ void InvertedIndexBuilder::persist_to_disk() {
         docsidx.write((char *)&p.first, sizeof(p.first));
         docsidx.write((char *)&p.second, sizeof(p.second));
     }
-
-    ofstream doctokensidx(base_dir / "document_tokens.idx", ios::binary);
-    uint32_t DT = doc_token_offsets.size();
-    doctokensidx.write((char *)&DT, sizeof(DT));
-    for (const auto &p : doc_token_offsets) {
-        doctokensidx.write((char *)&p.first, sizeof(p.first));
-        doctokensidx.write((char *)&p.second, sizeof(p.second));
-    }
 }
 
 size_t InvertedIndexBuilder::estimate_memory_usage() const {
@@ -175,7 +151,6 @@ size_t InvertedIndexBuilder::estimate_memory_usage() const {
     }
 
     total += doc_offsets.capacity() * sizeof(pair<uint64_t, uint64_t>);
-    total += doc_token_offsets.capacity() * sizeof(pair<uint64_t, uint64_t>);
 
     return total;
 }
@@ -185,7 +160,6 @@ void InvertedIndexBuilder::reset_builder() {
     title_postings.clear();
     body_postings.clear();
     doc_offsets.clear();
-    doc_token_offsets.clear();
     doc_count = 0;
 }
 

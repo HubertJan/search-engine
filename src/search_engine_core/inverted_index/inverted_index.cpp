@@ -8,13 +8,11 @@ using filesystem::path;
 InvertedIndex::InvertedIndex(const string &index_dir) : base_dir(index_dir) {
     load_token_index();
     load_index("documents.idx", document_ranges);
-    load_index("document_tokens.idx", document_token_ranges);
 
     postings_in.open(base_dir / "postings.bin", ios::binary);
-    document_tokens_in.open(base_dir / "document_tokens.bin", ios::binary);
     documents_in.open(base_dir / "documents.bin", ios::binary);
 
-    if (!postings_in || !document_tokens_in || !documents_in)
+    if (!postings_in || !documents_in)
         throw runtime_error("Cannot open one or more binary data files");
 }
 
@@ -32,18 +30,6 @@ optional<PostingLists> InvertedIndex::get_postings(const string &token) {
     return PostingLists{read_posting_list(postings_in), read_posting_list(postings_in)};
 }
 
-optional<DocumentTokens> InvertedIndex::get_document_tokens(int docid) {
-    if (docid < 0 || docid >= static_cast<int>(document_token_ranges.size()))
-        return nullopt;
-
-    const auto &r = document_token_ranges[docid];
-    document_tokens_in.seekg(r.offset);
-
-    return DocumentTokens{
-        read_tokens(document_tokens_in), read_tokens(document_tokens_in)
-    };
-}
-
 optional<Document> InvertedIndex::get_document(int docid) {
     if (docid < 0 || docid >= static_cast<int>(document_ranges.size()))
         return nullopt;
@@ -51,17 +37,13 @@ optional<Document> InvertedIndex::get_document(int docid) {
     const auto &r = document_ranges[docid];
     documents_in.seekg(r.offset);
 
-    auto tokens_opt = get_document_tokens(docid);
-    if (!tokens_opt)
-        return nullopt;
-
     return Document{
         read_string(documents_in),
         read_string(documents_in),
         read_string(documents_in),
         read_string(documents_in),
-        (*tokens_opt).title_tokens,
-        (*tokens_opt).body_tokens
+        read_tokens(documents_in),
+        read_tokens(documents_in)
     };
 }
 
