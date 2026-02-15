@@ -3,9 +3,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NewType, Self
 
-from search_engine_core import Document, Tokenizer
-
-from search_engine.inverted_index import InvertedIndex
+from search_engine_core import Document, Tokenizer, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
 
 DocumentIndex = NewType("DocumentIndex", int)
@@ -53,26 +51,26 @@ class DocumentSet:
         tokens = [token.stemmed for token in Tokenizer().tokenize(text)]
         if len(tokens) == 1:
             token = tokens[0]
-            if token not in inverted_index.tokens:
+            if not inverted_index.contains(token):
                 return cls(inverted_index=inverted_index)
             postings = defaultdict(lambda: ([], []))
-            title_postings, body_postings = inverted_index.get_postings(token)
-            for doc_idx, positions in title_postings.items():
+            posting_lists = inverted_index.get_postings(token)
+            for doc_idx, positions in posting_lists.title.items():
                 for pos in positions:
                     postings[doc_idx][DocumentField.TITLE.to_int()].append(pos)
-            for doc_idx, positions in body_postings.items():
+            for doc_idx, positions in posting_lists.body.items():
                 for pos in positions:
                     postings[doc_idx][DocumentField.BODY.to_int()].append(pos)
             return cls(documents=postings, inverted_index=inverted_index)
         else:
-            if any(token not in inverted_index.tokens for token in tokens):
+            if not all(inverted_index.contains(token) for token in tokens):
                 return cls(inverted_index=inverted_index)
 
             posting_cache = TokenPostings()
             for token in tokens:
-                title_postings, body_postings = inverted_index.get_postings(token)
-                posting_cache.title_postings[token] = title_postings
-                posting_cache.body_postings[token] = body_postings
+                posting_lists = inverted_index.get_postings(token)
+                posting_cache.title_postings[token] = posting_lists.title
+                posting_cache.body_postings[token] = posting_lists.body
 
             doc_idxs = {
                 doc

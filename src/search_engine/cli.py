@@ -11,11 +11,10 @@ from rich.console import Console
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
-from search_engine_core import Snippeter, build_tiered_index
+from search_engine_core import InvertedIndex, Snippeter, build_tiered_index
 
 from search_engine import search as search_engine
 from search_engine.embedder import Embedder
-from search_engine.inverted_index import InvertedIndex
 from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
 from search_engine.query_parser import parse_query, collect_search_terms
 
@@ -166,8 +165,8 @@ def search(
         )
 
     console.print(f"[yellow]Loading index from {final_index_dir}...[/yellow]")
-    inverted_index = InvertedIndex.from_directory(final_index_dir)
-    index_size = sys.getsizeof(inverted_index.tokens)
+    inverted_index = InvertedIndex(final_index_dir)
+    index_size = 0 # Add measurement here
 
     model_path = Path("ranking_model.pth")
     embeddings_path = Path(f"{final_index_dir}/embeddings.bin")

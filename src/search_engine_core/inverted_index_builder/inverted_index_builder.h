@@ -14,7 +14,7 @@ namespace fs = std::filesystem;
 
 class InvertedIndexBuilder {
   public:
-    explicit InvertedIndexBuilder(const string &index_dir);
+    InvertedIndexBuilder(const string &index_dir);
     InvertedIndexBuilder(InvertedIndexBuilder &&other) noexcept;
     ~InvertedIndexBuilder();
 

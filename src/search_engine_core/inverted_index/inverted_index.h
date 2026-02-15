@@ -14,9 +14,11 @@ using namespace std;
 
 class InvertedIndex {
   public:
-    explicit InvertedIndex(const string &index_dir);
+    InvertedIndex(const string &index_dir);
 
-    size_t document_count() const;
+    size_t num_documents() const;
+    size_t vocab_size() const;
+    bool contains(const string &token) const;
 
     optional<PostingLists> get_postings(const string &token);
     optional<Document> get_document(int docid);
@@ -32,11 +34,9 @@ class InvertedIndex {
     ifstream postings_in;
     ifstream documents_in;
 
-    // Index loading
     void load_token_index();
     void load_index(const string &filename, vector<ByteRange> &ranges);
 
-    // Binary readers
     vector<int32_t> read_int_vector(istream &in, size_t count);
     unordered_map<int, vector<int>> read_posting_list(ifstream &in);
     string read_string(ifstream &in);

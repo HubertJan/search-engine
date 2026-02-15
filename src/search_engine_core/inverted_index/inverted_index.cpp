@@ -16,14 +16,22 @@ InvertedIndex::InvertedIndex(const string &index_dir) : base_dir(index_dir) {
         throw runtime_error("Cannot open one or more binary data files");
 }
 
-size_t InvertedIndex::document_count() const {
+size_t InvertedIndex::num_documents() const {
     return document_ranges.size();
+}
+
+size_t InvertedIndex::vocab_size() const {
+    return token_ranges.size();
+}
+
+bool InvertedIndex::contains(const string &token) const {
+    return token_ranges.contains(token);
 }
 
 optional<PostingLists> InvertedIndex::get_postings(const string &token) {
     auto it = token_ranges.find(token);
     if (it == token_ranges.end())
-        return nullopt;
+        return PostingLists();
 
     postings_in.seekg(it->second.offset);
 

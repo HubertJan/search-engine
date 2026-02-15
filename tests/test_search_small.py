@@ -2,9 +2,8 @@ from pathlib import Path
 import pytest
 
 import search_engine.search as search
-from search_engine_core import build_tiered_index
-from search_engine.inverted_index import InvertedIndex
 from search_engine.query_parser import TextNode
+from search_engine_core import InvertedIndex, build_tiered_index
 
 
 @pytest.fixture(scope="module")
@@ -17,7 +16,7 @@ def inverted_index() -> InvertedIndex:
     )
     assert len(result.tier_paths) == 1
     tier_path = result.tier_paths[0]
-    return InvertedIndex.from_directory(index_dir=tier_path)
+    return InvertedIndex(tier_path)
 
 
 def test_celtic_search_finds_all_documents(inverted_index):

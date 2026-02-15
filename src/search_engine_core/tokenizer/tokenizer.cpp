@@ -48,7 +48,7 @@ vector<StemmedToken> Tokenizer::tokenize(const string &input) const {
 
         if (token.empty())
             continue;
-        if (STOPWORDS.find(token) != STOPWORDS.end())
+        if (STOPWORDS.contains(token))
             continue;
 
         const sb_symbol *stemmed = sb_stemmer_stem(

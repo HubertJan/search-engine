@@ -45,10 +45,12 @@ void bind_inverted_index(py::module_ &m) {
 
     py::class_<InvertedIndex>(m, "InvertedIndex")
         .def(py::init<const string &>(), py::arg("index_dir"))
-        .def("document_count", &InvertedIndex::document_count)
+        .def_property_readonly("num_documents", &InvertedIndex::num_documents)
+        .def_property_readonly("vocab_size", &InvertedIndex::vocab_size)
+        .def("contains", &InvertedIndex::contains, py::arg("token"))
         .def("get_postings", &InvertedIndex::get_postings, py::arg("token"))
         .def("get_document", &InvertedIndex::get_document, py::arg("docid"))
         .def("__repr__", [](const InvertedIndex &idx) {
-            return "<InvertedIndex documents=" + to_string(idx.document_count()) + ">";
+            return "<InvertedIndex documents=" + to_string(idx.num_documents()) + ">";
         });
 }
