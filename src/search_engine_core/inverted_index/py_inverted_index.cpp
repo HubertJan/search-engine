@@ -32,12 +32,14 @@ void bind_inverted_index(py::module_ &m) {
                 const string &,
                 const string &,
                 const string &,
-                const DocumentTokens &>(),
+                const vector<StemmedToken> &,
+                const vector<StemmedToken> &>(),
             py::arg("id"),
             py::arg("url"),
             py::arg("title"),
             py::arg("body"),
-            py::arg("tokens")
+            py::arg("title_tokens"),
+            py::arg("body_tokens")
         )
         .def_readwrite("id", &Document::id)
         .def_readwrite("url", &Document::url)

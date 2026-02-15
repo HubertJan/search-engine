@@ -97,3 +97,39 @@ class Snippeter:
 
     def get_highlighted_title(self, doc: Document) -> str: ...
     def get_highlighted_snippet(self, doc: Document) -> str: ...
+
+
+def get_bm25_scores(
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]]
+) -> list[float]: ...
+
+
+def get_num_matched_terms(
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]]
+) -> list[int]: ...
+
+
+def get_frac_matched_terms(
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]]
+) -> list[float]: ...
+
+
+def get_first_occurrence(
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]]
+) -> list[float]: ...
+
+
+def get_exact_phrase_match(
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]]
+) -> list[int]: ...
+
+
+def get_bigram_coverage(
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]]
+) -> list[int]: ...

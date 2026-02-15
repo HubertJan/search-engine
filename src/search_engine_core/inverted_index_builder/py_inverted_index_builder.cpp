@@ -16,9 +16,9 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include "../common/bm25.h"
 #include "../common/progress.h"
 #include "../common/types.h"
-#include "../inverted_index_builder/bm25.h"
 #include "../inverted_index_builder/inverted_index_builder.h"
 #include "../tokenizer/tokenizer.h"
 

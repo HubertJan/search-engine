@@ -13,17 +13,20 @@ from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
 from search_engine.ltr import FeatureExtractor, FEATURE_NAMES
+from search_engine_core import Document, Tokenizer, DocumentTokens
 
 logger = logging.getLogger("DatasetProcessing")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 
 _feature_extractor = None
-
+_tokenizer = None
 
 def init_worker():
     global _feature_extractor
+    global _tokenizer
     _feature_extractor = FeatureExtractor()
+    _tokenizer = Tokenizer()
 
 
 def process_query_group(args):
@@ -33,6 +36,19 @@ def process_query_group(args):
     urls = group["url"].tolist()
     titles = group["title"].tolist()
     bodies = group["body"].tolist()
+
+    documents = list()
+    for url, title, body in zip(urls, titles, bodies):
+        documents.append(
+            Document(
+                id="",
+                url=url,
+                title=title,
+                body=body,
+                title_tokens=[token.stemmed for token in _tokenizer.tokenize(title)],
+                body_tokens=[token.stemmed for token in _tokenizer.tokenize(body)]
+            )
+        )
 
     features = _feature_extractor.get_features(query, urls, titles, bodies)
     group = group.drop(columns=["url", "title", "body"])

@@ -79,7 +79,10 @@ Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_toke
         }
 
         WindowRanking current_rank = rank_window(
-            body, vector<StemmedToken>(body_tokens.begin() + start_idx, body_tokens.begin() + end_idx + 1)
+            body,
+            vector<StemmedToken>(
+                body_tokens.begin() + start_idx, body_tokens.begin() + end_idx + 1
+            )
         );
 
         if (!has_best || best_rank < current_rank) {
@@ -94,8 +97,7 @@ Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_toke
         return {"", {}};
 
     const auto &best_window_tokens = vector<StemmedToken>(
-        body_tokens.begin() + best_start,
-        body_tokens.begin() + best_end + 1
+        body_tokens.begin() + best_start, body_tokens.begin() + best_end + 1
     );
 
     string best_window = body.substr(
@@ -105,8 +107,6 @@ Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_toke
 
     return {best_window, best_window_tokens};
 }
-
-
 
 vector<size_t> Snippeter::find_query_matches(
     const vector<StemmedToken> &tokens, const vector<string> &query

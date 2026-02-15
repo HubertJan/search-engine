@@ -60,7 +60,8 @@ optional<Document> InvertedIndex::get_document(int docid) {
         read_string(documents_in),
         read_string(documents_in),
         read_string(documents_in),
-        *tokens_opt
+        (*tokens_opt).title_tokens,
+        (*tokens_opt).body_tokens
     };
 }
 

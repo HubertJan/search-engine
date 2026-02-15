@@ -1,8 +1,11 @@
 #pragma once
+
 #include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+using namespace std;
 
 enum class DocumentField { TITLE, BODY };
 
@@ -12,37 +15,38 @@ struct ByteRange {
 };
 
 struct StemmedToken {
-    std::string stemmed;
-    std::size_t start;
-    std::size_t end;
+    string stemmed;
+    size_t start;
+    size_t end;
 };
 
 struct PostingLists {
-    std::unordered_map<int, std::vector<int>> title;
-    std::unordered_map<int, std::vector<int>> body;
+    unordered_map<int, vector<int>> title;
+    unordered_map<int, vector<int>> body;
 };
 
 struct DocumentTokens {
-    std::vector<StemmedToken> title_tokens;
-    std::vector<StemmedToken> body_tokens;
+    vector<StemmedToken> title_tokens;
+    vector<StemmedToken> body_tokens;
 };
 
 struct Document {
-    std::string id;
-    std::string url;
-    std::string title;
-    std::string body;
-    std::vector<StemmedToken> title_tokens;
-    std::vector<StemmedToken> body_tokens;
+    string id;
+    string url;
+    string title;
+    string body;
+    vector<StemmedToken> title_tokens;
+    vector<StemmedToken> body_tokens;
 
     Document(
-        const std::string &id,
-        const std::string &url,
-        const std::string &title,
-        const std::string &body,
-        const DocumentTokens &doc_tokens
+        const string &id,
+        const string &url,
+        const string &title,
+        const string &body,
+        const vector<StemmedToken> &title_tokens,
+        const vector<StemmedToken> &body_tokens
     )
-        : id(id), url(url), title(title), body(body),
-          title_tokens(doc_tokens.title_tokens), body_tokens(doc_tokens.body_tokens) {
+        : id(id), url(url), title(title), body(body), title_tokens(title_tokens),
+          body_tokens(body_tokens) {
     }
 };

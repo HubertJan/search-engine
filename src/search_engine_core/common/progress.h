@@ -1,21 +1,21 @@
 #pragma once
+
 #include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <string>
 
+using namespace std;
+
 class Progress {
   public:
     Progress(
-        size_t total,
-        std::string description = "",
-        bool verbose = true,
-        size_t updates = 10000
+        size_t total, string description = "", bool verbose = true, size_t updates = 10000
     )
-        : total(total), desc(std::move(description)), current(0), verbose(verbose),
-          update_interval(std::max<size_t>(1, total / updates)),
-          start_time(std::chrono::high_resolution_clock::now()) {
+        : total(total), desc(move(description)), current(0), verbose(verbose),
+          update_interval(max<size_t>(1, total / updates)),
+          start_time(chrono::high_resolution_clock::now()) {
     }
 
     void update(size_t step = 1) {
@@ -29,7 +29,7 @@ class Progress {
         current = total;
         if (verbose) {
             print();
-            std::cout << std::endl;
+            cout << endl;
         }
     }
 
@@ -43,19 +43,19 @@ class Progress {
     size_t current;
     size_t update_interval;
     bool verbose;
-    std::string desc;
-    std::chrono::high_resolution_clock::time_point start_time;
+    string desc;
+    chrono::high_resolution_clock::time_point start_time;
 
     void print() {
-        using namespace std::chrono;
+        using namespace chrono;
 
         auto now = high_resolution_clock::now();
         double elapsed = duration_cast<duration<double>>(now - start_time).count();
 
-        double rate = current / std::max(elapsed, 1e-9);
+        double rate = current / max(elapsed, 1e-9);
         double progress = 100.0 * current / total;
 
-        int remaining = (int)((total - current) / std::max(rate, 1e-9));
+        int remaining = (int)((total - current) / max(rate, 1e-9));
 
         int eh = (int)(elapsed / 3600);
         int em = (int)((elapsed - eh * 3600) / 60);
@@ -65,11 +65,10 @@ class Progress {
         int rm = (remaining % 3600) / 60;
         int rs = remaining % 60;
 
-        std::cout << "\r" << std::string(120, ' ') << "\r";
-        std::cout << desc << " (" << std::fixed << std::setprecision(2) << progress
-                  << "%, " << rate << " docs/s, " << std::setw(2) << std::setfill('0')
-                  << eh << ":" << std::setw(2) << em << ":" << std::setw(2) << es
-                  << " elapsed, " << std::setw(2) << rh << ":" << std::setw(2) << rm
-                  << ":" << std::setw(2) << rs << " remaining)" << std::flush;
+        cout << "\r" << string(120, ' ') << "\r";
+        cout << desc << " (" << fixed << setprecision(2) << progress << "%, " << rate
+             << " docs/s, " << setw(2) << setfill('0') << eh << ":" << setw(2) << em
+             << ":" << setw(2) << es << " elapsed, " << setw(2) << rh << ":" << setw(2)
+             << rm << ":" << setw(2) << rs << " remaining)" << flush;
     }
 };

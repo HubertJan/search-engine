@@ -102,5 +102,5 @@ class Embedder:
 
 
 if __name__ == "__main__":
-    embedder = Embedder(index_path="index_msmarco")
-    embedder.create_embeddings_for_index(file_path="msmarco-data/msmarco-docs.tsv")
+    embedder = Embedder(index_path="data/small_index")
+    embedder.create_embeddings_for_index(file_path="data/small.txt")

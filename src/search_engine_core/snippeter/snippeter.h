@@ -1,5 +1,4 @@
-#ifndef SNIPPETER_H
-#define SNIPPETER_H
+#pragma once
 
 #include <set>
 #include <string>
@@ -53,5 +52,3 @@ class Snippeter {
     string
     highlight_string(const string &input, const vector<StemmedToken> &input_tokens);
 };
-
-#endif

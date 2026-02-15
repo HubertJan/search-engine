@@ -175,11 +175,11 @@ def search(
     semantic_search_available = model_path.exists() and embeddings_path.exists()
 
     if semantic_search_available:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         embedder = Embedder(index_path=final_index_dir, embed_dim=embed_dim)
         embedder.load_embeddings_to_memory()
         feature_extractor = FeatureExtractor()
         ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         console.print(f"[yellow]Using device: {device}[/yellow]")
         ranking_model.load_state_dict(torch.load(model_path, map_location=device))
         ranking_model.eval()
@@ -227,9 +227,7 @@ def search(
                 ]
                 input_features = feature_extractor.get_feature_tensor(
                     query=text_query,
-                    urls=[doc.url for doc in docs],
-                    titles=[doc.title for doc in docs],
-                    bodies=[doc.body for doc in docs],
+                    docs=docs
                 ).to(device)
 
                 with torch.no_grad():
