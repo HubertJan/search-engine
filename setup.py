@@ -1,7 +1,8 @@
+import sys
 from pathlib import Path
-from setuptools import setup
-from pybind11.setup_helpers import Pybind11Extension, build_ext
 
+from pybind11.setup_helpers import Pybind11Extension, build_ext
+from setuptools import setup
 
 BASE_DIR = Path(__file__).parent
 SRC_DIR = BASE_DIR / "src"
@@ -25,14 +26,11 @@ def default_include_dirs() -> list[str]:
     return [str(p) for p in candidates if p.exists()]
 
 
-common_include_dirs = [
-    str(PKG_DIR),
-    *default_include_dirs(),
-]
-
-common_lib_dirs = default_lib_dirs()
-
-common_compile_args = ["-std=c++20", "-O3"]
+def get_compile_args() -> list[str]:
+    args = ["-std=c++20", "-O3"]
+    if sys.platform == "darwin":
+        args.append("-mmacosx-version-min=10.15")
+    return args
 
 
 ext_modules = [
@@ -52,10 +50,10 @@ ext_modules = [
             "src/search_engine_core/text_features/text_features.cpp",
             "src/search_engine_core/text_features/py_text_features.cpp",
         ],
-        include_dirs=[ "src/search_engine_core", *default_include_dirs() ],
+        include_dirs=["src/search_engine_core", *default_include_dirs()],
         libraries=["stemmer"],
         library_dirs=default_lib_dirs(),
-        extra_compile_args=["-std=c++20", "-O3"],
+        extra_compile_args=get_compile_args(),
     ),
 ]
 
