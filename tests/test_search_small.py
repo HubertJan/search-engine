@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import pytest
 
 import search_engine.search as search
@@ -7,10 +8,10 @@ from search_engine_core import InvertedIndex, build_tiered_index
 
 
 @pytest.fixture(scope="module")
-def inverted_index() -> InvertedIndex:
+def inverted_index(tmp_path_factory: pytest.TempPathFactory) -> InvertedIndex:
     result = build_tiered_index(
         filename=str(Path(__file__).parent / "data" / "small.tsv"),
-        index_dir=str(Path(__file__).parents[1] / "indexes" / "small_index"),
+        index_dir=str(tmp_path_factory.mktemp("small_index")),
         percentiles=[],
         verbose=False,
     )
