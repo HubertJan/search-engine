@@ -214,5 +214,4 @@ msmarco-data
 
 /indexes
 /data
-*.sh
 ranking_model.pth
