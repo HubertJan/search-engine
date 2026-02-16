@@ -1,11 +1,14 @@
 import csv
 from enum import StrEnum
+import math
 import numpy as np
 import os
+from pathlib import Path
 import torch
 from tqdm import tqdm
 
 from sentence_transformers import SentenceTransformer
+from search_engine_core import InvertedIndex
 
 
 class EmbeddingModel(StrEnum):
@@ -16,16 +19,15 @@ class EmbeddingModel(StrEnum):
 class Embedder:
     def __init__(
         self,
-        index_path: str,
         embed_dim: int = 64,
+        batch_size: int = 32,
         embed_dtype: str = "float64",
         embed_model: EmbeddingModel = EmbeddingModel.MINI_LM,
     ):
-        self.index_path = index_path
         self.embed_dim = embed_dim
+        self.batch_size = batch_size
         self.dtype = embed_dtype
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.embeddings_path = os.path.join(self.index_path, "embeddings.bin")
         self.model = SentenceTransformer(
             embed_model, device=self.device, trust_remote_code=True
         )
@@ -50,55 +52,86 @@ class Embedder:
 
         return top_idxs.tolist()
 
-    def get_embedding(self, document: str) -> np.ndarray:
-        embedding = self.model.encode(
-            [document], convert_to_numpy=True, normalize_embeddings=True
-        )
-        return embedding[0, : self.embed_dim] if self.embed_dim else embedding[0]
 
-    def load_embeddings_to_memory(self) -> None:
-        file_size = os.path.getsize(self.embeddings_path)
+    def get_embedding(self, texts: str) -> np.ndarray:
+        embedding = self.model.encode(
+            [texts], convert_to_numpy=True, normalize_embeddings=True
+        )
+        if self.embed_dim:
+            return embedding[0, : self.embed_dim]
+        return embedding[0]
+            
+
+    def get_embeddings(self, texts: list[str]) -> np.ndarray:
+        all_embeddings = []
+
+        for i in range(0, len(texts), self.batch_size):
+            batch_texts = texts[i : i + self.batch_size]
+            batch_embeddings = self.model.encode(
+                batch_texts, convert_to_numpy=True, normalize_embeddings=True
+            )
+            if self.embed_dim:
+                batch_embeddings = batch_embeddings[:, : self.embed_dim]
+            all_embeddings.append(batch_embeddings)
+
+        return np.vstack(all_embeddings)
+
+
+    def load_embeddings_to_memory(self, index_path: Path) -> None:
+        embeddings_path = os.path.join(index_path, "embeddings.bin")
+        file_size = os.path.getsize(embeddings_path)
         bytes_per_vec = self.embed_dim * np.dtype(self.dtype).itemsize
         num_vectors = file_size // bytes_per_vec
 
         self._index_embeddings = np.memmap(
-            self.embeddings_path,
+            embeddings_path,
             dtype=self.dtype,
             mode="r",
             shape=(num_vectors, self.embed_dim),
         ).copy()
 
-    def create_embeddings_for_index(
-        self, file_path: str, embed_dim: int = 64, batch_size=32
-    ):
-        def stream_tsv(path):
-            with open(path, newline="", encoding="utf-8") as f:
-                reader = csv.reader(f, delimiter="\t")
-                for row in reader:
-                    yield f"{row[2]}\n\n{row[3]}"
 
-        def batch_iter(it, batch_size):
+    def create_embeddings_for_index(self, index_path: Path):
+        def stream_documents(inverted_index: InvertedIndex):
+            for doc_idx in range(inverted_index.num_documents):
+                doc = inverted_index.get_document(doc_idx)
+                yield f"{doc.title}\n\n{doc.body}"
+
+        def batch_iter(it):
             batch = []
             for x in it:
                 batch.append(x)
-                if len(batch) == batch_size:
+                if len(batch) == self.batch_size:
                     yield batch
                     batch = []
             if batch:
                 yield batch
 
-        if os.path.exists(self.embeddings_path):
-            os.remove(self.embeddings_path)
+        embeddings_path = os.path.join(index_path, "embeddings.bin")
 
-        with open(self.embeddings_path, "wb") as f:
-            for texts in tqdm(batch_iter(stream_tsv(file_path), batch_size)):
-                with torch.no_grad():
-                    emb = self.model.encode(
-                        texts, convert_to_numpy=True, normalize_embeddings=True
-                    )
-                emb = emb[:, :embed_dim]
+        if os.path.exists(embeddings_path):
+            os.remove(embeddings_path)
+
+        with open(embeddings_path, "wb") as f:
+            inverted_index = InvertedIndex(str(index_path))
+            for texts in tqdm(
+                batch_iter(stream_documents(inverted_index)),
+                total=math.ceil(inverted_index.num_documents / self.batch_size),
+                desc="Building Embeddings"
+            ):
+                emb = self.get_embeddings(texts)
                 emb = np.ascontiguousarray(emb, dtype=self.dtype)
                 emb.tofile(f)
+
+
+    def compute_similarities(self, query: str, texts: list[str]) -> np.ndarray:
+        text_embeddings = self.get_embeddings(texts)
+        query_embedding = self.get_embedding(query)
+
+        text_embeddings /= np.linalg.norm(text_embeddings, axis=1, keepdims=True)
+        query_embedding /= np.linalg.norm(query_embedding)
+
+        return text_embeddings @ query_embedding
 
 
 if __name__ == "__main__":

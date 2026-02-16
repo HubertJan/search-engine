@@ -14,7 +14,7 @@ def compute_metrics(
     }
 
 
-def mrr_at_k(scores, n, k):
+def mrr_at_k(scores, n, k: int):
     num_queries = scores.size(0)
     rr_list = []
 

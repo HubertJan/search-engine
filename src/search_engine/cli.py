@@ -133,6 +133,9 @@ def search(
             percentiles=percentiles,
             verbose=True,
         )
+        for tiered_index_path in sorted(output_path.iterdir()):
+            embedder = Embedder()
+            embedder.create_embeddings_for_index(tiered_index_path)
 
         console.print(
             f"[green]Index built successfully with {len(result.tier_paths)} tier(s)[/green]"
@@ -174,8 +177,8 @@ def search(
 
     if semantic_search_available:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        embedder = Embedder(index_path=final_index_dir, embed_dim=embed_dim)
-        embedder.load_embeddings_to_memory()
+        embedder = Embedder()
+        embedder.load_embeddings_to_memory(index_path=final_index_dir)
         feature_extractor = FeatureExtractor()
         ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
         console.print(f"[yellow]Using device: {device}[/yellow]")
