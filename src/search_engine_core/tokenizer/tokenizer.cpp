@@ -82,7 +82,11 @@ bool Tokenizer::isAscii(unsigned char c) const {
 }
 
 bool Tokenizer::isTokenSeparator(unsigned char c) const {
-    if (isalnum(c))
+    if (c >= '0' && c <= '9')
+        return false;
+    if (c >= 'a' && c <= 'z')
+        return false;
+    if (c >= 'A' && c <= 'Z')
         return false;
     if (SUPPORTED_CHARS.count(c))
         return false;
