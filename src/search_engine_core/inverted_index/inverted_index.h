@@ -11,6 +11,7 @@
 #include "../common/types.h"
 
 using namespace std;
+using path = std::filesystem::path;
 
 class InvertedIndex {
   public:
@@ -24,8 +25,6 @@ class InvertedIndex {
     optional<Document> get_document(int docid);
 
   private:
-    using path = filesystem::path;
-
     path base_dir;
 
     unordered_map<string, ByteRange> token_ranges;
