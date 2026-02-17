@@ -52,6 +52,8 @@ int count_documents(string filename, bool verbose) {
     }
 
     file.close();
+
+    // Term-frequency file is managed by `BM25Stats` now.
     return document_count;
 }
 
@@ -87,6 +89,10 @@ PartialIndicesResult build_partial_indices(
     Tokenizer tokenizer = Tokenizer();
     BM25Stats bm25_stats;
     bm25_stats.total_documents = num_documents;
+
+    // Open a single file to store per-document term-frequency maps for BM25
+    string bm25_term_freqs_path = index_dir + "/.temp/bm25_term_freqs.bin";
+    bm25_stats.set_term_freqs_filename(bm25_term_freqs_path);
 
     // Create index directory structure
     fs::create_directories(index_dir + "/.temp");
@@ -129,8 +135,6 @@ PartialIndicesResult build_partial_indices(
         auto bm25_start = high_resolution_clock::now();
         unordered_map<string, int> term_freq_map;
         int doc_length = title_tokens.size() + body_tokens.size();
-        bm25_stats.doc_lengths[document_idx] = doc_length;
-
         // Count term frequencies
         for (const StemmedToken &t : title_tokens) {
             term_freq_map[t.stemmed]++;
@@ -139,11 +143,8 @@ PartialIndicesResult build_partial_indices(
             term_freq_map[t.stemmed]++;
         }
 
-        // Update global term document frequencies
-        for (const auto &entry : term_freq_map) {
-            bm25_stats.term_doc_freq[entry.first]++;
-        }
-        bm25_stats.doc_term_freqs[document_idx] = term_freq_map;
+        // Let BM25Stats handle updating collection stats and serializing
+        bm25_stats.add_document_term_frequencies(document_idx, term_freq_map, doc_length);
         auto bm25_end = high_resolution_clock::now();
         bm25_collection_time +=
             duration_cast<duration<double>>(bm25_end - bm25_start).count();
@@ -252,7 +253,7 @@ TierSplit determine_tier_splits(
     stats_copy.compute_avg_doc_length();
 
     if (verbose) {
-        cout << "Average document length: " << stats_copy.avg_doc_length << endl;
+        cout << "Average document length: " << stats_copy.avg_document_length << endl;
     }
 
     vector<pair<int, double>> doc_scores; // (doc_id, bm25_score)
