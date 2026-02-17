@@ -22,6 +22,17 @@ fi
 echo "Indexing data/msmarco-docs.tsv -> data/msmarco_docs_index"
 mkdir -p data
 
+(
+  while kill -0 "$$" 2>/dev/null; do
+    ps --ppid "$$" -o pid,vsz,rss,comm --no-headers >&2
+    sleep 2
+  done
+) &
+
+
+MONITOR_PID=$!
+
+# Your main work
 python -u - <<'PY'
 from search_engine_core import build_tiered_index
 
@@ -32,6 +43,11 @@ build_tiered_index(
     verbose=True,
 )
 PY
+
+# Stop the monitor when the main script finishes
+kill "$MONITOR_PID" 2>/dev/null || true
+wait "$MONITOR_PID" 2>/dev/null || true
+
 
 echo "Indexing finished. Index saved to data/msmarco_docs_index"
 
