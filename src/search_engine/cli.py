@@ -111,8 +111,8 @@ def search(
         percentiles = []
         if use_tiers:
             percentiles_str = Prompt.ask(
-                "[bold cyan]Enter percentiles (comma-separated, e.g. 75,95)[/bold cyan]",
-                default="75,95",
+                "[bold cyan]Enter percentiles (comma-separated, e.g. 0.75,0.95)[/bold cyan]",
+                default="0.75,0.95",
             )
             percentiles = [
                 float(p.strip()) for p in percentiles_str.split(",") if p.strip()
@@ -241,6 +241,8 @@ def search(
             table = Table("Document ID", "Title", "URL", "Snippet")
             for i in range(min(num_results, len(result))):
                 doc = inverted_index.get_document(result[i])
+                if doc is None:
+                    continue
                 table.add_row(
                     doc.id,
                     snippeter.get_highlighted_title(doc),
