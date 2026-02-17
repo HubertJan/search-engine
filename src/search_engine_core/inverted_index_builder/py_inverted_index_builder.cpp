@@ -58,6 +58,13 @@ int count_documents(string filename, bool verbose) {
 struct PartialIndicesResult {
     vector<string> partial_index_dirs;
     BM25Stats bm25_stats;
+    double merge_time;
+    double bm25_collection_time;
+    double tokenize_time;
+    double register_time;
+    double add_tokens_time;
+    double memory_estimation_time;
+    double persist_time;
 };
 
 PartialIndicesResult build_partial_indices(
@@ -90,6 +97,13 @@ PartialIndicesResult build_partial_indices(
 
     Progress progress(num_documents, "Tokenizing documents", verbose);
 
+    double bm25_collection_time = 0.0;
+    double tokenize_time = 0.0;
+    double register_time = 0.0;
+    double add_tokens_time = 0.0;
+    double memory_estimation_time = 0.0;
+    double persist_time = 0.0;
+
     while (getline(file, line)) {
         stringstream ss(line);
         string doc_id, url, title, body;
@@ -98,14 +112,21 @@ PartialIndicesResult build_partial_indices(
         getline(ss, title, '\t');
         getline(ss, body, '\t');
 
+        auto t_start = high_resolution_clock::now();
         vector<StemmedToken> title_tokens = tokenizer.tokenize(title);
         vector<StemmedToken> body_tokens = tokenizer.tokenize(body);
+        auto t_end = high_resolution_clock::now();
+        tokenize_time += duration_cast<duration<double>>(t_end - t_start).count();
 
+        auto r_start = high_resolution_clock::now();
         int doc_index = inverted_index->register_document(
             doc_id, url, title, body, title_tokens, body_tokens
         );
+        auto r_end = high_resolution_clock::now();
+        register_time += duration_cast<duration<double>>(r_end - r_start).count();
 
-        // Collect BM25 statistics
+        // Collect BM25 statistics (timed)
+        auto bm25_start = high_resolution_clock::now();
         unordered_map<string, int> term_freq_map;
         int doc_length = title_tokens.size() + body_tokens.size();
         bm25_stats.doc_lengths[document_idx] = doc_length;
@@ -123,7 +144,11 @@ PartialIndicesResult build_partial_indices(
             bm25_stats.term_doc_freq[entry.first]++;
         }
         bm25_stats.doc_term_freqs[document_idx] = term_freq_map;
+        auto bm25_end = high_resolution_clock::now();
+        bm25_collection_time +=
+            duration_cast<duration<double>>(bm25_end - bm25_start).count();
 
+        auto a_start = high_resolution_clock::now();
         int token_position = 0;
         for (const StemmedToken &t : title_tokens)
             inverted_index->add_token(
@@ -135,12 +160,18 @@ PartialIndicesResult build_partial_indices(
             inverted_index->add_token(
                 t, doc_index, token_position++, DocumentField::BODY
             );
+        auto a_end = high_resolution_clock::now();
+        add_tokens_time += duration_cast<duration<double>>(a_end - a_start).count();
 
         progress.update();
         document_idx++;
 
-        // Check memory usage
+        // Check memory usage (timed)
+        auto m_start = high_resolution_clock::now();
         size_t current_memory = inverted_index->estimate_memory_usage();
+        auto m_end = high_resolution_clock::now();
+        memory_estimation_time +=
+            duration_cast<duration<double>>(m_end - m_start).count();
         if (current_memory >= max_memory_bytes) {
             if (verbose) {
                 cout << "\nMemory limit reached (" << (current_memory / (1024 * 1024))
@@ -149,7 +180,10 @@ PartialIndicesResult build_partial_indices(
                      << endl;
             }
 
+            auto p_start = high_resolution_clock::now();
             inverted_index->persist_to_disk();
+            auto p_end = high_resolution_clock::now();
+            persist_time += duration_cast<duration<double>>(p_end - p_start).count();
             partial_index_dirs.push_back(current_partial_dir);
 
             // Create new index for next batch
@@ -166,13 +200,26 @@ PartialIndicesResult build_partial_indices(
             cout << "\nWriting final partial index " << partial_index_count << " with "
                  << inverted_index->get_doc_count() << " documents..." << endl;
         }
+        auto p_start = high_resolution_clock::now();
         inverted_index->persist_to_disk();
+        auto p_end = high_resolution_clock::now();
+        persist_time += duration_cast<duration<double>>(p_end - p_start).count();
         partial_index_dirs.push_back(current_partial_dir);
     }
 
     file.close();
 
-    return {partial_index_dirs, bm25_stats};
+    return {
+        partial_index_dirs,
+        bm25_stats,
+        0.0,
+        bm25_collection_time,
+        tokenize_time,
+        register_time,
+        add_tokens_time,
+        memory_estimation_time,
+        persist_time
+    };
 }
 
 struct TierSplit {
@@ -635,6 +682,12 @@ struct IndexBuildResult {
     double counting_time;
     double tokenization_time;
     double bm25_time;
+    double bm25_collection_time;
+    double tokenize_time;
+    double register_time;
+    double add_tokens_time;
+    double memory_estimation_time;
+    double persist_time;
     double merge_time;
     int num_documents;
     vector<int> tier_doc_counts;
@@ -683,6 +736,13 @@ IndexBuildResult build_tiered_index(
         duration_cast<duration<double>>(tokenization_end_time - tokenization_start_time)
             .count();
 
+    double bm25_collection_time = partial_result.bm25_collection_time;
+    double tokenize_time = partial_result.tokenize_time;
+    double register_time = partial_result.register_time;
+    double add_tokens_time = partial_result.add_tokens_time;
+    double memory_estimation_time = partial_result.memory_estimation_time;
+    double persist_time = partial_result.persist_time;
+
     // Determine tier splits based on BM25 scores
     auto bm25_start_time = high_resolution_clock::now();
     auto tier_split = determine_tier_splits(
@@ -724,12 +784,19 @@ IndexBuildResult build_tiered_index(
     result.counting_time = counting_total_time;
     result.tokenization_time = tokenization_time;
     result.bm25_time = bm25_time;
+    result.bm25_collection_time = bm25_collection_time;
+    result.tokenize_time = tokenize_time;
+    result.register_time = register_time;
+    result.add_tokens_time = add_tokens_time;
+    result.memory_estimation_time = memory_estimation_time;
+    result.persist_time = persist_time;
     result.merge_time = merge_time;
     result.num_documents = num_documents;
 
     for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
-        result.tier_doc_counts.push_back(static_cast<int>(tier_split.tier_doc_ids[i].size(
-        )));
+        result.tier_doc_counts.push_back(
+            static_cast<int>(tier_split.tier_doc_ids[i].size())
+        );
         result.tier_paths.push_back(index_dir + "/tier_" + to_string(i + 1));
     }
 
@@ -743,6 +810,12 @@ void bind_inverted_index_builder(py::module_ &m) {
         .def_readonly("counting_time", &IndexBuildResult::counting_time)
         .def_readonly("tokenization_time", &IndexBuildResult::tokenization_time)
         .def_readonly("bm25_time", &IndexBuildResult::bm25_time)
+        .def_readonly("bm25_collection_time", &IndexBuildResult::bm25_collection_time)
+        .def_readonly("tokenize_time", &IndexBuildResult::tokenize_time)
+        .def_readonly("register_time", &IndexBuildResult::register_time)
+        .def_readonly("add_tokens_time", &IndexBuildResult::add_tokens_time)
+        .def_readonly("memory_estimation_time", &IndexBuildResult::memory_estimation_time)
+        .def_readonly("persist_time", &IndexBuildResult::persist_time)
         .def_readonly("merge_time", &IndexBuildResult::merge_time)
         .def_readonly("num_documents", &IndexBuildResult::num_documents)
         .def_readonly("tier_doc_counts", &IndexBuildResult::tier_doc_counts)

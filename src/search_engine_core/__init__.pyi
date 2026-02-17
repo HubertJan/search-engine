@@ -8,17 +8,21 @@ class StemmedToken:
     def __init__(self) -> None: ...
     def __repr__(self) -> str: ...
 
-
 class Tokenizer:
     def __init__(self) -> None: ...
-    def tokenize(self, text: str) -> list[StemmedToken]:...
-
+    def tokenize(self, text: str) -> list[StemmedToken]: ...
 
 class IndexBuildResult:
     total_time: float
     counting_time: float
     tokenization_time: float
     bm25_time: float
+    bm25_collection_time: float
+    tokenize_time: float
+    register_time: float
+    add_tokens_time: float
+    memory_estimation_time: float
+    persist_time: float
     merge_time: float
     num_documents: int
     tier_doc_counts: list[int]
@@ -27,16 +31,13 @@ class IndexBuildResult:
     def __init__(self) -> None: ...
     def __repr__(self) -> str: ...
 
-
 def build_tiered_index(
     filename: str,
     index_dir: str,
     percentiles: list[float] = [],
     max_memory_mb: int = 500,
     verbose: bool = False,
-) -> IndexBuildResult:
-    ...
-
+) -> IndexBuildResult: ...
 
 class PostingLists:
     title: dict[int, list[int]]
@@ -44,7 +45,6 @@ class PostingLists:
 
     def __init__(self) -> None: ...
     def __repr__(self) -> str: ...
-
 
 class Document:
     id: str
@@ -61,25 +61,20 @@ class Document:
         title: str,
         body: str,
         title_tokens: list[StemmedToken],
-        body_tokens: list[StemmedToken]
+        body_tokens: list[StemmedToken],
     ) -> None: ...
     def __repr__(self) -> str: ...
 
-
 class InvertedIndex:
-    def __init__(self, index_dir: str) -> None:...
+    def __init__(self, index_dir: str) -> None: ...
     def __repr__(self) -> str: ...
-
     @property
     def num_documents(self) -> int: ...
-
     @property
     def vocab_size(self) -> int: ...
-
     def contains(self, token: str) -> bool: ...
     def get_postings(self, token: str) -> Optional[PostingLists]: ...
     def get_document(self, docid: int) -> Optional[Document]: ...
-
 
 class Snippeter:
     window_size: int
@@ -92,42 +87,24 @@ class Snippeter:
         highlight_end: str = "[/bold yellow]",
     ) -> None: ...
     def __repr__(self) -> str: ...
-
     def get_highlighted_title(self, doc: Document) -> str: ...
     def get_highlighted_snippet(self, doc: Document) -> str: ...
 
-
 def get_bm25_scores(
-    tokenized_query: list[str],
-    tokenized_texts: list[list[str]]
+    tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[float]: ...
-
-
 def get_num_matched_terms(
-    tokenized_query: list[str],
-    tokenized_texts: list[list[str]]
+    tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[int]: ...
-
-
 def get_frac_matched_terms(
-    tokenized_query: list[str],
-    tokenized_texts: list[list[str]]
+    tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[float]: ...
-
-
 def get_first_occurrence(
-    tokenized_query: list[str],
-    tokenized_texts: list[list[str]]
+    tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[float]: ...
-
-
 def get_exact_phrase_match(
-    tokenized_query: list[str],
-    tokenized_texts: list[list[str]]
+    tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[int]: ...
-
-
 def get_bigram_coverage(
-    tokenized_query: list[str],
-    tokenized_texts: list[list[str]]
+    tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[int]: ...
