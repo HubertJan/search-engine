@@ -49,6 +49,12 @@ class InvertedIndexBuilder {
     int doc_count = 0;
     fs::path base_dir;
 
+    // Lightweight counters for fast memory estimation
+    size_t vocab_count = 0;          // number of unique tokens
+    size_t postings_map_entries = 0; // total number of (token -> doc) entries
+    size_t positions_count = 0;      // total number of stored positions (ints)
+    size_t doc_offsets_count = 0;    // number of documents registered
+
   private:
     void
     write_posting_list(ofstream &postings, const unordered_map<int, vector<int>> &pl);

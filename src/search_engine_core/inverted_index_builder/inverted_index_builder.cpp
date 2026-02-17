@@ -26,6 +26,11 @@ InvertedIndexBuilder::InvertedIndexBuilder(InvertedIndexBuilder &&other) noexcep
     doc_count = other.doc_count;
     base_dir = move(other.base_dir);
     docs_out = move(other.docs_out);
+    // move lightweight counters
+    vocab_count = other.vocab_count;
+    postings_map_entries = other.postings_map_entries;
+    positions_count = other.positions_count;
+    doc_offsets_count = other.doc_offsets_count;
 }
 
 InvertedIndexBuilder::~InvertedIndexBuilder() {
@@ -52,6 +57,7 @@ int InvertedIndexBuilder::register_document(
 
     doc_offsets.emplace_back(doc_start, doc_end - doc_start);
 
+    doc_offsets_count++;
     return doc_count++;
 }
 
@@ -66,15 +72,21 @@ void InvertedIndexBuilder::add_token(
         token_idxs[token.stemmed] = token_idx;
         title_postings.emplace_back();
         body_postings.emplace_back();
+        vocab_count = token_idxs.size();
     } else {
         token_idx = it->second;
     }
 
-    if (field == DocumentField::TITLE) {
-        title_postings[token_idx][doc_idx].push_back(token_position);
-    } else {
-        body_postings[token_idx][doc_idx].push_back(token_position);
+    auto &pl = (field == DocumentField::TITLE) ? title_postings[token_idx]
+                                               : body_postings[token_idx];
+    auto it2 = pl.find(doc_idx);
+    if (it2 == pl.end()) {
+        // new posting entry for this doc
+        pl[doc_idx] = vector<int>();
+        postings_map_entries++;
     }
+    pl[doc_idx].push_back(token_position);
+    positions_count++;
 }
 
 void InvertedIndexBuilder::persist_to_disk() {
@@ -129,28 +141,19 @@ void InvertedIndexBuilder::persist_to_disk() {
 }
 
 size_t InvertedIndexBuilder::estimate_memory_usage() const {
+    // Fast O(1) estimation using lightweight counters.
+    // Use conservative constants for overheads so estimate grows linearly
+    // with data inserted without scanning containers.
+    const size_t AVG_TOKEN_STR_OVERHEAD = 24; // estimated average string storage
+    const size_t MAP_ENTRY_OVERHEAD = 24;     // unordered_map entry overhead estimate
+    const size_t VECTOR_OVERHEAD = 24;        // vector object overhead estimate
+
     size_t total = 0;
 
-    total += token_idxs.size() * (sizeof(string) + sizeof(int) + 32);
-    for (const auto &p : token_idxs) {
-        total += p.first.capacity();
-    }
-
-    for (const auto &pl : title_postings) {
-        total += pl.size() * (sizeof(int) + sizeof(vector<int>) + 32);
-        for (const auto &entry : pl) {
-            total += entry.second.capacity() * sizeof(int);
-        }
-    }
-
-    for (const auto &pl : body_postings) {
-        total += pl.size() * (sizeof(int) + sizeof(vector<int>) + 32);
-        for (const auto &entry : pl) {
-            total += entry.second.capacity() * sizeof(int);
-        }
-    }
-
-    total += doc_offsets.capacity() * sizeof(pair<uint64_t, uint64_t>);
+    total += vocab_count * (AVG_TOKEN_STR_OVERHEAD + MAP_ENTRY_OVERHEAD);
+    total += postings_map_entries * VECTOR_OVERHEAD;
+    total += positions_count * sizeof(int);
+    total += doc_offsets_count * sizeof(pair<uint64_t, uint64_t>);
 
     return total;
 }
@@ -161,6 +164,10 @@ void InvertedIndexBuilder::reset_builder() {
     body_postings.clear();
     doc_offsets.clear();
     doc_count = 0;
+    vocab_count = 0;
+    postings_map_entries = 0;
+    positions_count = 0;
+    doc_offsets_count = 0;
 }
 
 int InvertedIndexBuilder::get_doc_count() const {
