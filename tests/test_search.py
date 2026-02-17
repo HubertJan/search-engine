@@ -14,9 +14,7 @@ def inverted_index() -> InvertedIndex:
         percentiles=[],
         verbose=False,
     )
-    assert len(result.tier_paths) == 1
-    tier_path = result.tier_paths[0]
-    return InvertedIndex(tier_path)
+    return InvertedIndex(result.index_path)
 
 
 def test_simple_search(inverted_index):

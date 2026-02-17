@@ -311,73 +311,23 @@ TierSplit determine_tier_splits(
     return {tier_doc_ids};
 }
 
-void merge_indices(
-    const vector<string> &partial_index_dirs,
-    const string &final_index_dir,
-    const set<int> &doc_ids_to_include,
-    bool verbose
-); // Forward declaration
-
-void merge_tiered_indices(
+void merge_all_documents(
     const vector<string> &partial_index_dirs,
     const string &index_dir,
-    const vector<set<int>> &tier_doc_ids,
-    bool verbose
-) {
-    if (partial_index_dirs.empty()) {
-        return;
-    }
-
-    size_t num_tiers = tier_doc_ids.size();
-
-    if (verbose) {
-        if (partial_index_dirs.size() > 1) {
-            cout << "\nCreated " << partial_index_dirs.size()
-                 << " partial indices. Starting merge into " << num_tiers << " tier(s)..."
-                 << endl;
-        } else {
-            cout << "\nOnly one partial index created. Splitting into " << num_tiers
-                 << " tier(s)..." << endl;
-        }
-    }
-
-    // Merge each tier
-    for (size_t tier = 0; tier < num_tiers; tier++) {
-        string tier_index_dir = index_dir + "/tier_" + to_string(tier + 1);
-        if (verbose) {
-            cout << "\nMerging tier " << (tier + 1) << "..." << endl;
-        }
-        merge_indices(partial_index_dirs, tier_index_dir, tier_doc_ids[tier], verbose);
-    }
-
-    // Clean up temporary directory
-    fs::remove_all(index_dir + "/.temp");
-    if (verbose) {
-        cout << "Cleaned up partial indices." << endl;
-    }
-}
-
-void merge_indices(
-    const vector<string> &partial_index_dirs,
-    const string &final_index_dir,
-    const set<int> &doc_ids_to_include,
     bool verbose
 ) {
     if (verbose) {
-        cout << "\nMerging " << partial_index_dirs.size() << " partial indices..."
-             << endl;
-        cout << "Including " << doc_ids_to_include.size() << " documents" << endl;
+        cout << "\nMerging documents from " << partial_index_dirs.size()
+             << " partial indices..." << endl;
     }
 
-    fs::create_directory(final_index_dir);
+    fs::create_directories(index_dir);
 
-    // Merge documents
-    ofstream final_docs_bin(final_index_dir + "/documents.bin", ios::binary);
-    ofstream final_docs_idx(final_index_dir + "/documents.idx", ios::binary);
+    ofstream final_docs_bin(index_dir + "/documents.bin", ios::binary);
+    ofstream final_docs_idx(index_dir + "/documents.idx", ios::binary);
 
     vector<pair<uint64_t, uint64_t>> all_doc_offsets;
     uint32_t total_docs = 0;
-    int cumulative_doc_id = 0;
 
     for (const auto &partial_dir : partial_index_dirs) {
         ifstream docs_bin(partial_dir + "/documents.bin", ios::binary);
@@ -388,7 +338,6 @@ void merge_indices(
             continue;
         }
 
-        // Read document offsets
         uint32_t num_docs;
         docs_idx.read((char *)&num_docs, sizeof(num_docs));
 
@@ -398,31 +347,24 @@ void merge_indices(
             docs_idx.read((char *)&offsets[i].second, sizeof(uint64_t));
         }
 
-        // Copy document data and update offsets (only for included docs)
         uint64_t current_pos = final_docs_bin.tellp();
 
         for (size_t i = 0; i < offsets.size(); i++) {
-            int global_doc_id = cumulative_doc_id + static_cast<int>(i);
-            if (doc_ids_to_include.find(global_doc_id) != doc_ids_to_include.end()) {
-                // Copy document metadata
-                const auto &offset = offsets[i];
-                docs_bin.seekg(offset.first);
-                vector<char> buffer(offset.second);
-                docs_bin.read(buffer.data(), offset.second);
-                final_docs_bin.write(buffer.data(), offset.second);
+            const auto &offset = offsets[i];
+            docs_bin.seekg(offset.first);
+            vector<char> buffer(offset.second);
+            docs_bin.read(buffer.data(), offset.second);
+            final_docs_bin.write(buffer.data(), offset.second);
 
-                all_doc_offsets.emplace_back(current_pos, offset.second);
-                current_pos += offset.second;
-                total_docs++;
-            }
+            all_doc_offsets.emplace_back(current_pos, offset.second);
+            current_pos += offset.second;
+            total_docs++;
         }
 
-        cumulative_doc_id += num_docs;
         docs_bin.close();
         docs_idx.close();
     }
 
-    // Write final documents index
     final_docs_idx.write((char *)&total_docs, sizeof(total_docs));
     for (const auto &offset : all_doc_offsets) {
         final_docs_idx.write((char *)&offset.first, sizeof(uint64_t));
@@ -430,6 +372,24 @@ void merge_indices(
     }
     final_docs_bin.close();
     final_docs_idx.close();
+
+    if (verbose) {
+        cout << "Merged " << total_docs << " documents into " << index_dir << endl;
+    }
+}
+
+void merge_tier_postings(
+    const vector<string> &partial_index_dirs,
+    const string &tier_dir,
+    const set<int> &doc_ids_to_include,
+    bool verbose
+) {
+    if (verbose) {
+        cout << "Merging postings (" << doc_ids_to_include.size() << " documents)..."
+             << endl;
+    }
+
+    fs::create_directories(tier_dir);
 
     // K-way merge for postings using cursors for each partial index
     struct TokenCursor {
@@ -441,22 +401,18 @@ void merge_indices(
         size_t total_tokens;
     };
 
-    // Initialize cursors for each partial index
     vector<TokenCursor> cursors;
     vector<uint32_t> partial_doc_counts(partial_index_dirs.size());
     vector<ifstream> posting_files(partial_index_dirs.size());
     vector<ifstream> token_files(partial_index_dirs.size());
 
-    // Load initial state for each partial index
     for (size_t idx = 0; idx < partial_index_dirs.size(); idx++) {
         const auto &partial_dir = partial_index_dirs[idx];
 
-        // Read doc count
         ifstream docs_idx(partial_dir + "/documents.idx", ios::binary);
         docs_idx.read((char *)&partial_doc_counts[idx], sizeof(uint32_t));
         docs_idx.close();
 
-        // Open tokens index file and keep it open
         token_files[idx].open(partial_dir + "/tokens.idx", ios::binary);
         if (!token_files[idx].is_open()) {
             cerr << "Failed to open tokens.idx from " << partial_dir << endl;
@@ -467,7 +423,6 @@ void merge_indices(
         token_files[idx].read((char *)&num_tokens, sizeof(num_tokens));
 
         if (num_tokens > 0) {
-            // Read first token
             uint16_t token_len;
             token_files[idx].read((char *)&token_len, sizeof(token_len));
 
@@ -481,21 +436,17 @@ void merge_indices(
             cursors.push_back({token, offset, length, idx, 0, num_tokens});
         }
 
-        // Open posting file once
         posting_files[idx].open(partial_dir + "/postings.bin", ios::binary);
     }
 
-    // Prepare output files
-    ofstream final_postings(final_index_dir + "/postings.bin", ios::binary);
-    ofstream final_tokens_idx(final_index_dir + "/tokens.idx", ios::binary);
+    ofstream final_postings(tier_dir + "/postings.bin", ios::binary);
+    ofstream final_tokens_idx(tier_dir + "/tokens.idx", ios::binary);
 
     uint32_t num_unique_tokens = 0;
     size_t tokens_count_pos = final_tokens_idx.tellp();
     final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
 
-    // K-way merge: process tokens in sorted order
     while (!cursors.empty()) {
-        // Find minimum token across all cursors
         string min_token = cursors[0].token;
         for (const auto &cursor : cursors) {
             if (cursor.token < min_token) {
@@ -503,7 +454,6 @@ void merge_indices(
             }
         }
 
-        // Collect all cursors with this token
         vector<size_t> matching_cursors;
         for (size_t i = 0; i < cursors.size(); i++) {
             if (cursors[i].token == min_token) {
@@ -511,7 +461,6 @@ void merge_indices(
             }
         }
 
-        // Merge postings from all matching cursors
         unordered_map<int32_t, vector<int32_t>> merged_title;
         unordered_map<int32_t, vector<int32_t>> merged_body;
 
@@ -519,16 +468,13 @@ void merge_indices(
             const auto &cursor = cursors[cursor_idx];
             size_t pi = cursor.partial_idx;
 
-            // Calculate cumulative doc offset for this partial index
             int doc_offset = 0;
             for (size_t j = 0; j < pi; j++) {
                 doc_offset += partial_doc_counts[j];
             }
 
-            // Read postings from the stored offset
             posting_files[pi].seekg(cursor.offset);
 
-            // Read title postings
             int32_t title_size;
             posting_files[pi].read((char *)&title_size, sizeof(title_size));
             for (int32_t i = 0; i < title_size; i++) {
@@ -545,7 +491,6 @@ void merge_indices(
                 }
             }
 
-            // Read body postings
             int32_t body_size;
             posting_files[pi].read((char *)&body_size, sizeof(body_size));
             for (int32_t i = 0; i < body_size; i++) {
@@ -563,11 +508,9 @@ void merge_indices(
             }
         }
 
-        // Only write token if it has postings in included documents
         if (!merged_title.empty() || !merged_body.empty()) {
             uint64_t posting_start = final_postings.tellp();
 
-            // Write merged title postings
             int32_t title_size = static_cast<int32_t>(merged_title.size());
             final_postings.write((char *)&title_size, sizeof(title_size));
             for (const auto &p : merged_title) {
@@ -578,7 +521,6 @@ void merge_indices(
                 final_postings.write((char *)p.second.data(), count * sizeof(int32_t));
             }
 
-            // Write merged body postings
             int32_t body_size = static_cast<int32_t>(merged_body.size());
             final_postings.write((char *)&body_size, sizeof(body_size));
             for (const auto &p : merged_body) {
@@ -591,7 +533,6 @@ void merge_indices(
 
             uint64_t posting_end = final_postings.tellp();
 
-            // Write token to index
             uint16_t token_len = static_cast<uint16_t>(min_token.size());
             final_tokens_idx.write((char *)&token_len, sizeof(token_len));
             final_tokens_idx.write(min_token.data(), token_len);
@@ -602,7 +543,6 @@ void merge_indices(
             num_unique_tokens++;
         }
 
-        // Advance cursors that matched and remove exhausted ones
         vector<TokenCursor> new_cursors;
         for (size_t i = 0; i < cursors.size(); i++) {
             bool was_matched = false;
@@ -614,12 +554,10 @@ void merge_indices(
             }
 
             if (was_matched) {
-                // Advance this cursor by reading next token
                 auto &cursor = cursors[i];
                 cursor.cursor_pos++;
 
                 if (cursor.cursor_pos < cursor.total_tokens) {
-                    // Read next token sequentially from already-open file
                     size_t pi = cursor.partial_idx;
 
                     uint16_t token_len;
@@ -638,25 +576,20 @@ void merge_indices(
 
                     new_cursors.push_back(cursor);
                 }
-                // If cursor exhausted, don't add it to new_cursors
             } else {
-                // Keep non-matched cursors as-is
                 new_cursors.push_back(cursors[i]);
             }
         }
 
-        // Clear merged data to free memory
         merged_title.clear();
         merged_body.clear();
 
         cursors = new_cursors;
     }
 
-    // Update token count
     final_tokens_idx.seekp(tokens_count_pos);
     final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
 
-    // Close all files
     for (auto &f : posting_files) {
         if (f.is_open()) {
             f.close();
@@ -671,8 +604,47 @@ void merge_indices(
     final_tokens_idx.close();
 
     if (verbose) {
-        cout << "Merge complete! Final index written to " << final_index_dir << endl;
-        cout << "Total unique tokens: " << num_unique_tokens << endl;
+        cout << "Tier postings written to " << tier_dir << endl;
+        cout << "Unique tokens in tier: " << num_unique_tokens << endl;
+    }
+}
+
+void merge_tiered_indices(
+    const vector<string> &partial_index_dirs,
+    const string &index_dir,
+    const vector<set<int>> &tier_doc_ids,
+    bool verbose
+) {
+    if (partial_index_dirs.empty()) {
+        return;
+    }
+
+    size_t num_tiers = tier_doc_ids.size();
+
+    if (verbose) {
+        cout << "\nMerging " << partial_index_dirs.size()
+             << " partial indices into unified index with " << num_tiers << " tier(s)..."
+             << endl;
+    }
+
+    // Merge all documents into one unified documents.bin and documents.idx
+    merge_all_documents(partial_index_dirs, index_dir, verbose);
+
+    // Merge postings per tier into tier subdirectories
+    for (size_t tier = 0; tier < num_tiers; tier++) {
+        string tier_dir = index_dir + "/tier_" + to_string(tier + 1);
+        if (verbose) {
+            cout << "\nMerging tier " << (tier + 1) << "..." << endl;
+        }
+        merge_tier_postings(
+            partial_index_dirs, tier_dir, tier_doc_ids[tier], verbose
+        );
+    }
+
+    // Clean up temporary directory
+    fs::remove_all(index_dir + "/.temp");
+    if (verbose) {
+        cout << "Cleaned up partial indices." << endl;
     }
 }
 
@@ -691,7 +663,7 @@ struct IndexBuildResult {
     double merge_time;
     int num_documents;
     vector<int> tier_doc_counts;
-    vector<string> tier_paths;
+    string index_path;
 };
 
 IndexBuildResult build_tiered_index(
@@ -772,11 +744,8 @@ IndexBuildResult build_tiered_index(
             cout << "-> Merging:       " << merge_time << " s" << endl;
         }
 
-        cout << "\nTiered index created successfully!" << endl;
-        for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
-            cout << "Tier " << (i + 1) << ": " << index_dir << "/tier_" << (i + 1)
-                 << endl;
-        }
+        cout << "\nUnified index created successfully at " << index_dir << endl;
+        cout << "Tiers: " << tier_split.tier_doc_ids.size() << endl;
     }
 
     IndexBuildResult result;
@@ -792,11 +761,11 @@ IndexBuildResult build_tiered_index(
     result.persist_time = persist_time;
     result.merge_time = merge_time;
     result.num_documents = num_documents;
+    result.index_path = index_dir;
 
     for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
         result.tier_doc_counts.push_back(static_cast<int>(tier_split.tier_doc_ids[i].size(
         )));
-        result.tier_paths.push_back(index_dir + "/tier_" + to_string(i + 1));
     }
 
     return result;
@@ -818,11 +787,12 @@ void bind_inverted_index_builder(py::module_ &m) {
         .def_readonly("merge_time", &IndexBuildResult::merge_time)
         .def_readonly("num_documents", &IndexBuildResult::num_documents)
         .def_readonly("tier_doc_counts", &IndexBuildResult::tier_doc_counts)
-        .def_readonly("tier_paths", &IndexBuildResult::tier_paths)
+        .def_readonly("index_path", &IndexBuildResult::index_path)
         .def("__repr__", [](const IndexBuildResult &r) {
             string repr = "<IndexBuildResult total_time=" + to_string(r.total_time) +
                           "s documents=" + to_string(r.num_documents) +
-                          " tiers=" + to_string(r.tier_paths.size());
+                          " tiers=" + to_string(r.tier_doc_counts.size()) +
+                          " index_path=" + r.index_path;
             for (size_t i = 0; i < r.tier_doc_counts.size(); i++) {
                 repr +=
                     " tier" + to_string(i + 1) + "=" + to_string(r.tier_doc_counts[i]);

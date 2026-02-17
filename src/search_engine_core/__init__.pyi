@@ -26,7 +26,7 @@ class IndexBuildResult:
     merge_time: float
     num_documents: int
     tier_doc_counts: list[int]
-    tier_paths: list[str]
+    index_path: str
 
     def __init__(self) -> None: ...
     def __repr__(self) -> str: ...

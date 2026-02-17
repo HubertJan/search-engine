@@ -15,9 +15,7 @@ def inverted_index(tmp_path_factory: pytest.TempPathFactory) -> InvertedIndex:
         percentiles=[],
         verbose=False,
     )
-    assert len(result.tier_paths) == 1
-    tier_path = result.tier_paths[0]
-    return InvertedIndex(tier_path)
+    return InvertedIndex(result.index_path)
 
 
 def test_celtic_search_finds_all_documents(inverted_index):

@@ -29,15 +29,12 @@ class DatasetBuilder():
         doc_id_path: Path,
         build_doc_id_map: bool = True,
     ) -> None:
-        self.inverted_indexes: list[InvertedIndex]  = [
-            InvertedIndex(tiered_index_path)
-            for tiered_index_path in sorted(inverted_index_path.iterdir())
-        ]
+        self.inverted_index: InvertedIndex          = InvertedIndex(str(inverted_index_path))
         self.feature_extractor: FeatureExtractor    = FeatureExtractor()
         self.query_data_path: Path                  = query_data_path
         self.ranking_data_path: Path                = ranking_data_path
         self.doc_id_path: Path                      = doc_id_path
-        self.doc_id_map: dict[int, tuple[int, int]] = self._init_doc_id_map(build_doc_id_map)
+        self.doc_id_map: dict[int, int]             = self._init_doc_id_map(build_doc_id_map)
 
 
     def _init_doc_id_map(self, build_doc_id_map):
@@ -46,13 +43,12 @@ class DatasetBuilder():
                 return json.load(f)
 
         doc_id_map = {}
-        for tier, index in enumerate(self.inverted_indexes, start=1):
-            for doc_idx in tqdm(
-                range(index.num_documents),
-                desc=f"Collecting Documents for Tier {tier}",
-            ):
-                doc = index.get_document(doc_idx)
-                doc_id_map[int(doc.id[1:])] = (tier, doc_idx)
+        for doc_idx in tqdm(
+            range(self.inverted_index.num_documents),
+            desc="Collecting Documents",
+        ):
+            doc = self.inverted_index.get_document(doc_idx)
+            doc_id_map[int(doc.id[1:])] = doc_idx
 
         with open(self.doc_id_path, "w", encoding="utf-8") as f:
             json.dump(doc_id_map, f, indent=4)
@@ -61,8 +57,8 @@ class DatasetBuilder():
 
 
     def get_document(self, doc_id: int) -> Document:
-        index_tier, doc_idx = self.doc_id_map[doc_id]
-        return self.inverted_indexes[index_tier].get_document(doc_idx)
+        doc_idx = self.doc_id_map[doc_id]
+        return self.inverted_index.get_document(doc_idx)
 
 
     def build_data_dict(self) -> DatasetDict:
