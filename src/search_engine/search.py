@@ -1,7 +1,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import List, NewType, Self
+from typing import NewType, Self
 
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
 from search_engine_core import Document, InvertedIndex, Tokenizer
@@ -42,7 +42,7 @@ class DocumentSet:
         | None = None,
         exclusion_sets: list[set[DocumentIndex]] | None = None,
         inverted_index: InvertedIndex | None = None,
-        tier: int = -1
+        tier: int = -1,
     ) -> None:
         self.documents = documents if documents is not None else dict()
         self.exclusion_sets = exclusion_sets if exclusion_sets is not None else []
@@ -212,30 +212,30 @@ class DocumentSet:
         return result
 
 
-def _search_single_index(inverted_index: InvertedIndex, query: Node, tier: int) -> DocumentSet:
+def _search_single_index(
+    inverted_index: InvertedIndex, query: Node, tier: int
+) -> DocumentSet:
     match query:
         case AndNode(first_term=first_node, second_term=second_node):
-            first_postings = _search_single_index(inverted_index, first_node)
-            second_postings = _search_single_index(inverted_index, second_node)
-
+            first_postings = _search_single_index(inverted_index, first_node, tier)
+            second_postings = _search_single_index(inverted_index, second_node, tier)
             return first_postings.intersect(second_postings)
 
         case OrNode(first_term=first_node, second_term=second_node):
-            first_postings = _search_single_index(inverted_index, first_node)
-            second_postings = _search_single_index(inverted_index, second_node)
-
+            first_postings = _search_single_index(inverted_index, first_node, tier)
+            second_postings = _search_single_index(inverted_index, second_node, tier)
             return first_postings.union(second_postings)
 
         case TextNode(text=text):
             return DocumentSet.from_text(text, inverted_index, tier)
 
         case NotNode(node=inner_node):
-            inner_postings = _search_single_index(inverted_index, inner_node)
+            inner_postings = _search_single_index(inverted_index, inner_node, tier)
             return DocumentSet(
                 documents={},
                 exclusion_sets=[set(inner_postings.documents.keys())],
                 inverted_index=inverted_index,
-                tier=tier
+                tier=tier,
             )
 
     raise NotImplementedError()

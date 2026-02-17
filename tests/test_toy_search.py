@@ -13,9 +13,7 @@ def inverted_index():
         percentiles=[],
         verbose=False,
     )
-    assert len(result.tier_paths) == 1
-    tier_path = result.tier_paths[0]
-    return InvertedIndex(tier_path)
+    return InvertedIndex(result.index_path)
 
 
 def test_dog_search(inverted_index):

@@ -82,12 +82,11 @@ def search(
             percentiles=percentiles,
             verbose=True,
         )
-        for tiered_index_path in sorted(output_path.iterdir()):
-            embedder = Embedder()
-            embedder.create_embeddings_for_index(tiered_index_path)
+        embedder = Embedder()
+        embedder.create_embeddings_for_index(Path(result.index_path))
 
         console.print(
-            f"[green]Index built successfully with {len(result.tier_paths)} tier(s)[/green]"
+            f"[green]Index built successfully with {len(result.tier_doc_counts)} tier(s)[/green]"
         )
         final_index_dir = str(output_path)
     else:
