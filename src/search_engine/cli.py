@@ -1,9 +1,6 @@
-import sys
 import time
 from pathlib import Path
 from typing import Optional
-import os
-import psutil
 
 import torch
 import typer
@@ -11,14 +8,13 @@ from rich.console import Console
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
-from search_engine_core import InvertedIndex, Snippeter, build_tiered_index
-
 from search_engine import search as search_engine
 from search_engine.embedder import Embedder
 from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
-from search_engine.query_parser import parse_query, collect_search_terms
+from search_engine.query_parser import collect_search_terms, parse_query
+from search_engine_core import InvertedIndex, Snippeter, build_tiered_index
 
-BOOLEAN_EXPR = ['AND', 'OR', 'NOT', '"', "&", '(', ')']
+BOOLEAN_EXPR = ["AND", "OR", "NOT", '"', "&", "(", ")"]
 
 app = typer.Typer()
 console = Console()
@@ -32,10 +28,9 @@ def detect_tiers(index_path: Path) -> list[str]:
 
     for item in index_path.iterdir():
         if item.is_dir():
-            has_index_files = (
-                (item / "documents.idx").exists()
-                and (item / "tokens.idx").exists()
-            )
+            has_index_files = (item / "documents.idx").exists() and (
+                item / "tokens.idx"
+            ).exists()
             if has_index_files:
                 tiers.append(item.name)
 
@@ -81,9 +76,7 @@ def search(
         "--embed-results",
         help="Number of results from embedding search (before reranking)",
     ),
-    embed_dim: int = typer.Option(
-        64, "--embed-dim", help="Embedding dimension"
-    ),
+    embed_dim: int = typer.Option(64, "--embed-dim", help="Embedding dimension"),
 ):
     if index_path is None:
         index_path_str = Prompt.ask(
@@ -118,8 +111,8 @@ def search(
         percentiles = []
         if use_tiers:
             percentiles_str = Prompt.ask(
-                "[bold cyan]Enter percentiles (comma-separated, e.g. 75,95)[/bold cyan]",
-                default="75,95",
+                "[bold cyan]Enter percentiles (comma-separated, e.g. 0.75,0.95)[/bold cyan]",
+                default="0.75,0.95",
             )
             percentiles = [
                 float(p.strip()) for p in percentiles_str.split(",") if p.strip()
@@ -169,7 +162,7 @@ def search(
 
     console.print(f"[yellow]Loading index from {final_index_dir}...[/yellow]")
     inverted_index = InvertedIndex(final_index_dir)
-    index_size = 0 # Add measurement here
+    index_size = 0  # Add measurement here
 
     model_path = Path("ranking_model.pth")
     embeddings_path = Path(f"{final_index_dir}/embeddings.bin")
@@ -215,10 +208,14 @@ def search(
         try:
             start = time.perf_counter()
 
-            if any(expr in text_query for expr in BOOLEAN_EXPR) or not semantic_search_available:
+            if (
+                any(expr in text_query for expr in BOOLEAN_EXPR)
+                or not semantic_search_available
+            ):
                 document_set = search_engine.search(
-                    inverted_index,
+                    [inverted_index],
                     query,
+                    min_results=num_results,
                 )
                 result = list(document_set.documents.keys())
             else:
@@ -227,8 +224,7 @@ def search(
                     inverted_index.get_document(doc_idx) for doc_idx in embed_result
                 ]
                 input_features = feature_extractor.get_feature_tensor(
-                    query=text_query,
-                    docs=docs
+                    query=text_query, docs=docs
                 ).to(device)
 
                 with torch.no_grad():
@@ -245,6 +241,8 @@ def search(
             table = Table("Document ID", "Title", "URL", "Snippet")
             for i in range(min(num_results, len(result))):
                 doc = inverted_index.get_document(result[i])
+                if doc is None:
+                    continue
                 table.add_row(
                     doc.id,
                     snippeter.get_highlighted_title(doc),
@@ -253,7 +251,7 @@ def search(
                 )
             end = time.perf_counter()
             console.print(
-                f"[yellow]Found {len(result)} document{"s" if len(result) != 1 else ""} in {end - start:.6f} seconds:[/yellow]"
+                f"[yellow]Found {len(result)} document{'s' if len(result) != 1 else ''} in {end - start:.6f} seconds:[/yellow]"
             )
             console.print(table)
         else:

@@ -1,10 +1,10 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import NewType, Self
+from typing import List, NewType, Self
 
-from search_engine_core import Document, Tokenizer, InvertedIndex
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
+from search_engine_core import Document, InvertedIndex, Tokenizer
 
 DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
@@ -209,17 +209,17 @@ class DocumentSet:
         return result
 
 
-def search(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
+def _search_single_index(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
     match query:
         case AndNode(first_term=first_node, second_term=second_node):
-            first_postings = search(inverted_index, first_node)
-            second_postings = search(inverted_index, second_node)
+            first_postings = _search_single_index(inverted_index, first_node)
+            second_postings = _search_single_index(inverted_index, second_node)
 
             return first_postings.intersect(second_postings)
 
         case OrNode(first_term=first_node, second_term=second_node):
-            first_postings = search(inverted_index, first_node)
-            second_postings = search(inverted_index, second_node)
+            first_postings = _search_single_index(inverted_index, first_node)
+            second_postings = _search_single_index(inverted_index, second_node)
 
             return first_postings.union(second_postings)
 
@@ -227,7 +227,7 @@ def search(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
             return DocumentSet.from_text(text, inverted_index)
 
         case NotNode(node=inner_node):
-            inner_postings = search(inverted_index, inner_node)
+            inner_postings = _search_single_index(inverted_index, inner_node)
             return DocumentSet(
                 documents={},
                 exclusion_sets=[set(inner_postings.documents.keys())],
@@ -235,3 +235,32 @@ def search(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
             )
 
     raise NotImplementedError()
+
+
+def search(
+    inverted_indices: List[InvertedIndex], query: Node, min_results: int = 0
+) -> DocumentSet:
+    """Tiered search across multiple inverted indices.
+
+    Search each index in order and union results until at least `min_results`
+    documents are available or indices are exhausted.
+    """
+    if not inverted_indices:
+        return DocumentSet(inverted_index=None)
+
+    # Search first index, then progressively search next tiers if needed
+    accumulated: DocumentSet | None = None
+    for idx, index in enumerate(inverted_indices):
+        current = _search_single_index(index, query)
+        if accumulated is None:
+            accumulated = current
+        else:
+            accumulated = accumulated.union(current)
+
+        # Prefer the first index as the inverted_index reference
+        accumulated.inverted_index = inverted_indices[0]
+
+        if min_results <= 0 or len(accumulated.documents) >= min_results:
+            break
+
+    return accumulated if accumulated is not None else DocumentSet(inverted_index=None)
