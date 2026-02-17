@@ -34,6 +34,7 @@ class DocumentSet:
     documents: dict[DocumentIndex, tuple[list[TitlePosition], list[BodyPosition]]]
     exclusion_sets: list[set[DocumentIndex]]
     inverted_index: InvertedIndex | None
+    tier: int
 
     def __init__(
         self,
@@ -41,20 +42,22 @@ class DocumentSet:
         | None = None,
         exclusion_sets: list[set[DocumentIndex]] | None = None,
         inverted_index: InvertedIndex | None = None,
+        tier: int = -1
     ) -> None:
         self.documents = documents if documents is not None else dict()
         self.exclusion_sets = exclusion_sets if exclusion_sets is not None else []
         self.inverted_index = inverted_index
+        self.tier = tier
 
     @classmethod
-    def from_text(cls, text: str, inverted_index: InvertedIndex) -> Self:
+    def from_text(cls, text: str, inverted_index: InvertedIndex, tier: int) -> Self:
         tokens = [token.stemmed for token in Tokenizer().tokenize(text)]
         if len(tokens) == 1:
             token = tokens[0]
-            if not inverted_index.contains(token):
+            if not inverted_index.contains(token, tier):
                 return cls(inverted_index=inverted_index)
             postings = defaultdict(lambda: ([], []))
-            posting_lists = inverted_index.get_postings(token)
+            posting_lists = inverted_index.get_postings(token, tier)
             for doc_idx, positions in posting_lists.title.items():
                 for pos in positions:
                     postings[doc_idx][DocumentField.TITLE.to_int()].append(pos)
@@ -63,12 +66,12 @@ class DocumentSet:
                     postings[doc_idx][DocumentField.BODY.to_int()].append(pos)
             return cls(documents=postings, inverted_index=inverted_index)
         else:
-            if not all(inverted_index.contains(token) for token in tokens):
+            if not all(inverted_index.contains(token, tier) for token in tokens):
                 return cls(inverted_index=inverted_index)
 
             posting_cache = TokenPostings()
             for token in tokens:
-                posting_lists = inverted_index.get_postings(token)
+                posting_lists = inverted_index.get_postings(token, tier)
                 posting_cache.title_postings[token] = posting_lists.title
                 posting_cache.body_postings[token] = posting_lists.body
 
@@ -209,7 +212,7 @@ class DocumentSet:
         return result
 
 
-def _search_single_index(inverted_index: InvertedIndex, query: Node) -> DocumentSet:
+def _search_single_index(inverted_index: InvertedIndex, query: Node, tier: int) -> DocumentSet:
     match query:
         case AndNode(first_term=first_node, second_term=second_node):
             first_postings = _search_single_index(inverted_index, first_node)
@@ -224,7 +227,7 @@ def _search_single_index(inverted_index: InvertedIndex, query: Node) -> Document
             return first_postings.union(second_postings)
 
         case TextNode(text=text):
-            return DocumentSet.from_text(text, inverted_index)
+            return DocumentSet.from_text(text, inverted_index, tier)
 
         case NotNode(node=inner_node):
             inner_postings = _search_single_index(inverted_index, inner_node)
@@ -232,33 +235,35 @@ def _search_single_index(inverted_index: InvertedIndex, query: Node) -> Document
                 documents={},
                 exclusion_sets=[set(inner_postings.documents.keys())],
                 inverted_index=inverted_index,
+                tier=tier
             )
 
     raise NotImplementedError()
 
 
 def search(
-    inverted_indices: List[InvertedIndex], query: Node, min_results: int = 0
+    inverted_index: InvertedIndex, query: Node, min_results: int = 0
 ) -> DocumentSet:
     """Tiered search across multiple inverted indices.
 
     Search each index in order and union results until at least `min_results`
     documents are available or indices are exhausted.
     """
-    if not inverted_indices:
+    if inverted_index.num_tiers == 0:
         return DocumentSet(inverted_index=None)
 
     # Search first index, then progressively search next tiers if needed
     accumulated: DocumentSet | None = None
-    for idx, index in enumerate(inverted_indices):
-        current = _search_single_index(index, query)
+    for tier in range(inverted_index.num_tiers):
+        current = _search_single_index(inverted_index, query, tier)
         if accumulated is None:
             accumulated = current
         else:
             accumulated = accumulated.union(current)
 
-        # Prefer the first index as the inverted_index reference
-        accumulated.inverted_index = inverted_indices[0]
+        # Prefer the first tier
+        accumulated.inverted_index = inverted_index
+        accumulated.tier = 0
 
         if min_results <= 0 or len(accumulated.documents) >= min_results:
             break

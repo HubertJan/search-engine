@@ -135,5 +135,5 @@ class Embedder:
 
 
 if __name__ == "__main__":
-    embedder = Embedder(index_path="data/small_index")
-    embedder.create_embeddings_for_index(file_path="data/small.txt")
+    embedder = Embedder()
+    embedder.create_embeddings_for_index(index_path="indexes/small.tsv")
