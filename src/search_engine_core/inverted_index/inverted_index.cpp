@@ -1,4 +1,6 @@
-#include <stdexcept>
+#include <algorithm>
+#include <filesystem>
+#include <unordered_set>
 
 #include "inverted_index.h"
 
@@ -6,14 +8,20 @@ using namespace std;
 using filesystem::path;
 
 InvertedIndex::InvertedIndex(const string &index_dir) : base_dir(index_dir) {
-    load_token_index();
-    load_index("documents.idx", document_ranges);
+    load_token_index(tiered_token_ranges);
+    load_document_index(document_ranges);
 
-    postings_in.open(base_dir / "postings.bin", ios::binary);
+    for (const auto &dir : get_tier_dirs(index_dir)) {
+        postings_in.emplace_back(dir / "postings.bin", ios::binary);
+    }
     documents_in.open(base_dir / "documents.bin", ios::binary);
 
-    if (!postings_in || !documents_in)
+    if (postings_in.empty() || !documents_in)
         throw runtime_error("Cannot open one or more binary data files");
+}
+
+size_t InvertedIndex::num_tiers() const {
+    return tiered_token_ranges.size();
 }
 
 size_t InvertedIndex::num_documents() const {
@@ -21,21 +29,39 @@ size_t InvertedIndex::num_documents() const {
 }
 
 size_t InvertedIndex::vocab_size() const {
-    return token_ranges.size();
+    unordered_set<string> result;
+    for (const auto &token_ranges : tiered_token_ranges) {
+        for (const auto &[key, value] : token_ranges) {
+            result.insert(key);
+        }
+    }
+    return result.size();
 }
 
-bool InvertedIndex::contains(const string &token) const {
-    return token_ranges.contains(token);
+size_t InvertedIndex::get_vocab_size(const int tier) const {
+    return tiered_token_ranges[tier].size();
 }
 
-optional<PostingLists> InvertedIndex::get_postings(const string &token) {
-    auto it = token_ranges.find(token);
-    if (it == token_ranges.end())
+bool InvertedIndex::contains(const string &token, const int tier) const {
+    if (tier >= 0)
+        return tiered_token_ranges[tier].contains(token);
+
+    for (const auto &token_ranges : tiered_token_ranges) {
+        if (token_ranges.contains(token)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+optional<PostingLists> InvertedIndex::get_postings(const string &token, const int tier) {
+    auto it = tiered_token_ranges[tier].find(token);
+    if (it == tiered_token_ranges[tier].end())
         return PostingLists();
 
-    postings_in.seekg(it->second.offset);
+    postings_in[tier].seekg(it->second.offset);
 
-    return PostingLists{read_posting_list(postings_in), read_posting_list(postings_in)};
+    return PostingLists{read_posting_list(postings_in[tier]), read_posting_list(postings_in[tier])};
 }
 
 optional<Document> InvertedIndex::get_document(int docid) {
@@ -62,42 +88,79 @@ vector<int32_t> InvertedIndex::read_int_vector(istream &in, size_t count) {
     return vec;
 }
 
-void InvertedIndex::load_token_index() {
-    ifstream in(base_dir / "tokens.idx", ios::binary);
-    if (!in)
-        throw runtime_error("Cannot open tokens.idx");
+void InvertedIndex::load_token_index(
+    std::vector<std::unordered_map<std::string, ByteRange>> &tiered_token_ranges
+) {
+    const auto tier_dirs = get_tier_dirs(base_dir);
 
-    uint32_t N;
-    in.read(reinterpret_cast<char *>(&N), sizeof(N));
+    tiered_token_ranges.clear();
+    tiered_token_ranges.reserve(tier_dirs.size());
 
-    for (uint32_t i = 0; i < N; ++i) {
-        uint16_t len;
-        in.read(reinterpret_cast<char *>(&len), sizeof(len));
+    for (const auto &dir : tier_dirs) {
+        ifstream in(dir / "tokens.idx", std::ios::binary);
+        if (!in)
+            throw runtime_error("Cannot open " + (dir / "tokens.idx").string());
 
-        string token(len, '\0');
-        in.read(token.data(), len);
+        uint32_t N;
+        in.read(reinterpret_cast<char *>(&N), sizeof(N));
 
-        ByteRange r;
-        in.read(reinterpret_cast<char *>(&r.offset), sizeof(r.offset));
-        in.read(reinterpret_cast<char *>(&r.length), sizeof(r.length));
+        auto &token_ranges = tiered_token_ranges.emplace_back();
+        token_ranges.reserve(N);
 
-        token_ranges.emplace(move(token), r);
+        for (uint32_t i = 0; i < N; ++i) {
+            uint16_t len;
+            in.read(reinterpret_cast<char *>(&len), sizeof(len));
+
+            string token(len, '\0');
+            in.read(token.data(), len);
+
+            ByteRange r;
+            in.read(reinterpret_cast<char *>(&r.offset), sizeof(r.offset));
+            in.read(reinterpret_cast<char *>(&r.length), sizeof(r.length));
+
+            token_ranges.emplace(std::move(token), r);
+        }
     }
 }
 
-void InvertedIndex::load_index(const string &filename, vector<ByteRange> &ranges) {
-    ifstream in(base_dir / filename, ios::binary);
+void InvertedIndex::load_document_index(vector<ByteRange> &document_ranges) {
+    ifstream in(base_dir / "documents.idx", ios::binary);
     if (!in)
-        throw runtime_error("Cannot open " + filename);
+        throw runtime_error("Cannot open documents.idx");
 
     uint32_t count;
     in.read(reinterpret_cast<char *>(&count), sizeof(count));
-    ranges.resize(count);
+    document_ranges.resize(count);
 
-    for (auto &r : ranges) {
+    for (auto &r : document_ranges) {
         in.read(reinterpret_cast<char *>(&r.offset), sizeof(r.offset));
         in.read(reinterpret_cast<char *>(&r.length), sizeof(r.length));
     }
+}
+
+vector<filesystem::path> InvertedIndex::get_tier_dirs(const filesystem::path &index_dir) {
+    vector<filesystem::path> result;
+
+    for (const auto &entry : filesystem::directory_iterator(index_dir)) {
+        if (!entry.is_directory())
+            continue;
+
+        auto name = entry.path().filename().string();
+        if (name.rfind("tier_", 0) == 0) {
+            result.push_back(entry.path());
+        }
+    }
+
+    sort(
+        result.begin(),
+        result.end(),
+        [](const filesystem::path &a, const filesystem::path &b) {
+            return stoi(a.filename().string().substr(5)) <
+                   stoi(b.filename().string().substr(5));
+        }
+    );
+
+    return result;
 }
 
 unordered_map<int, vector<int>> InvertedIndex::read_posting_list(ifstream &in) {

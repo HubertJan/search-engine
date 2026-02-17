@@ -17,25 +17,28 @@ class InvertedIndex {
   public:
     InvertedIndex(const string &index_dir);
 
+    size_t num_tiers() const;
     size_t num_documents() const;
     size_t vocab_size() const;
-    bool contains(const string &token) const;
+    size_t get_vocab_size(const int tier) const;
+    bool contains(const string &token, const int tier = -1) const;
 
-    optional<PostingLists> get_postings(const string &token);
+    optional<PostingLists> get_postings(const string &token, const int tier);
     optional<Document> get_document(int docid);
 
   private:
     path base_dir;
 
-    unordered_map<string, ByteRange> token_ranges;
+    vector<unordered_map<string, ByteRange>> tiered_token_ranges;
     vector<ByteRange> document_ranges;
 
-    ifstream postings_in;
+    vector<ifstream> postings_in;
     ifstream documents_in;
 
-    void load_token_index();
-    void load_index(const string &filename, vector<ByteRange> &ranges);
+    void load_token_index(vector<unordered_map<string, ByteRange>> &tiered_token_ranges);
+    void load_document_index(vector<ByteRange> &document_ranges);
 
+    vector<filesystem::path> get_tier_dirs(const filesystem::path &index_dir);
     vector<int32_t> read_int_vector(istream &in, size_t count);
     unordered_map<int, vector<int>> read_posting_list(ifstream &in);
     string read_string(ifstream &in);

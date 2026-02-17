@@ -19,47 +19,6 @@ BOOLEAN_EXPR = ["AND", "OR", "NOT", '"', "&", "(", ")"]
 app = typer.Typer()
 console = Console()
 
-
-def detect_tiers(index_path: Path) -> list[str]:
-    """Detect available tiers in an index directory."""
-    tiers = []
-    if not index_path.is_dir():
-        return tiers
-
-    for item in index_path.iterdir():
-        if item.is_dir():
-            has_index_files = (item / "documents.idx").exists() and (
-                item / "tokens.idx"
-            ).exists()
-            if has_index_files:
-                tiers.append(item.name)
-
-    return sorted(tiers)
-
-
-def select_tier(index_path: Path) -> Optional[str]:
-    """Let user select a tier if multiple are available."""
-    tiers = detect_tiers(index_path)
-
-    if not tiers:
-        console.print(f"[red]No valid tiers found in {index_path}[/red]")
-        return None
-
-    if len(tiers) == 1:
-        console.print(f"[green]Using tier: {tiers[0]}[/green]")
-        return tiers[0]
-
-    console.print(f"[yellow]Found {len(tiers)} tiers:[/yellow]")
-    for i, tier in enumerate(tiers, 1):
-        console.print(f"  {i}. {tier}")
-
-    while True:
-        choice = IntPrompt.ask("[bold cyan]Select tier number[/bold cyan]", default=1)
-        if 1 <= choice <= len(tiers):
-            return tiers[choice - 1]
-        console.print(f"[red]Please enter a number between 1 and {len(tiers)}[/red]")
-
-
 @app.command()
 def search(
     index_path: Optional[str] = typer.Argument(
@@ -67,9 +26,6 @@ def search(
     ),
     num_results: Optional[int] = typer.Option(
         None, "--results", "-n", help="Number of results to display"
-    ),
-    tier: Optional[str] = typer.Option(
-        None, "--tier", "-t", help="Tier to use if index has multiple tiers"
     ),
     embed_results: int = typer.Option(
         100,
@@ -133,22 +89,9 @@ def search(
         console.print(
             f"[green]Index built successfully with {len(result.tier_paths)} tier(s)[/green]"
         )
-
-        # Select tier from newly built index
-        if tier is None:
-            tier = select_tier(output_path)
-            if tier is None:
-                raise typer.Exit(1)
-
-        final_index_dir = str(output_path / tier)
+        final_index_dir = str(output_path)
     else:
-        # Handle tier selection for existing index
-        if tier is None:
-            tier = select_tier(index_path_obj)
-            if tier is None:
-                raise typer.Exit(1)
-
-        final_index_dir = str(index_path_obj / tier)
+        final_index_dir = str(index_path_obj)
     if not Path(final_index_dir).exists():
         console.print(
             f"[red]Error: Index directory {final_index_dir} does not exist[/red]"
@@ -213,7 +156,7 @@ def search(
                 or not semantic_search_available
             ):
                 document_set = search_engine.search(
-                    [inverted_index],
+                    inverted_index,
                     query,
                     min_results=num_results,
                 )

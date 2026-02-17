@@ -795,9 +795,8 @@ IndexBuildResult build_tiered_index(
     result.num_documents = num_documents;
 
     for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
-        result.tier_doc_counts.push_back(
-            static_cast<int>(tier_split.tier_doc_ids[i].size())
-        );
+        result.tier_doc_counts.push_back(static_cast<int>(tier_split.tier_doc_ids[i].size(
+        )));
         result.tier_paths.push_back(index_dir + "/tier_" + to_string(i + 1));
     }
 
