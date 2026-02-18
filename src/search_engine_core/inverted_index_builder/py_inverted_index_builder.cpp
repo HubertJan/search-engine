@@ -7,6 +7,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <queue>
 #include <set>
 #include <sstream>
 #include <string>
@@ -379,6 +380,43 @@ void merge_all_documents(
     }
 }
 
+// K-way merge of sorted lists (docid, positions); output only docids in doc_ids_to_include.
+// Each list is sorted by docid. Returns merged list in sorted order by docid.
+static vector<pair<int32_t, vector<int32_t>>> kway_merge_posting_lists(
+    const vector<vector<pair<int32_t, vector<int32_t>>>> &lists,
+    const set<int> &doc_ids_to_include
+) {
+    vector<pair<int32_t, vector<int32_t>>> out;
+    if (lists.empty())
+        return out;
+
+    using HeapEntry = pair<int32_t, pair<size_t, size_t>>; // (docid, (list_idx, elem_idx))
+    priority_queue<HeapEntry, vector<HeapEntry>, greater<HeapEntry>> heap;
+
+    for (size_t list_idx = 0; list_idx < lists.size(); list_idx++) {
+        if (!lists[list_idx].empty()) {
+            heap.push({lists[list_idx][0].first, {list_idx, 0}});
+        }
+    }
+
+    while (!heap.empty()) {
+        int32_t docid = heap.top().first;
+        size_t list_idx = heap.top().second.first;
+        size_t elem_idx = heap.top().second.second;
+        heap.pop();
+
+        const auto &entry = lists[list_idx][elem_idx];
+        if (doc_ids_to_include.find(entry.first) != doc_ids_to_include.end()) {
+            out.push_back(entry);
+        }
+
+        if (elem_idx + 1 < lists[list_idx].size()) {
+            heap.push({lists[list_idx][elem_idx + 1].first, {list_idx, elem_idx + 1}});
+        }
+    }
+    return out;
+}
+
 void merge_tier_postings(
     const vector<string> &partial_index_dirs,
     const string &tier_dir,
@@ -392,20 +430,20 @@ void merge_tier_postings(
 
     fs::create_directories(tier_dir);
 
-    // K-way merge for postings using cursors for each partial index
+    vector<uint32_t> partial_doc_counts(partial_index_dirs.size());
+
     struct TokenCursor {
         string token;
         uint64_t offset;
         uint64_t length;
         size_t partial_idx;
         size_t cursor_pos;
-        size_t total_tokens;
+        uint32_t total_tokens;
     };
 
     vector<TokenCursor> cursors;
-    vector<uint32_t> partial_doc_counts(partial_index_dirs.size());
-    vector<ifstream> posting_files(partial_index_dirs.size());
     vector<ifstream> token_files(partial_index_dirs.size());
+    vector<ifstream> posting_files(partial_index_dirs.size());
 
     for (size_t idx = 0; idx < partial_index_dirs.size(); idx++) {
         const auto &partial_dir = partial_index_dirs[idx];
@@ -423,20 +461,20 @@ void merge_tier_postings(
         uint32_t num_tokens;
         token_files[idx].read((char *)&num_tokens, sizeof(num_tokens));
 
-        if (num_tokens > 0) {
-            uint16_t token_len;
-            token_files[idx].read((char *)&token_len, sizeof(token_len));
-
-            string token(token_len, ' ');
-            token_files[idx].read(&token[0], token_len);
-
-            uint64_t offset, length;
-            token_files[idx].read((char *)&offset, sizeof(offset));
-            token_files[idx].read((char *)&length, sizeof(length));
-
-            cursors.push_back({token, offset, length, idx, 0, num_tokens});
+        if (num_tokens == 0) {
+            token_files[idx].close();
+            continue;
         }
 
+        uint16_t token_len;
+        token_files[idx].read((char *)&token_len, sizeof(token_len));
+        string token(token_len, ' ');
+        token_files[idx].read(&token[0], token_len);
+        uint64_t offset, length;
+        token_files[idx].read((char *)&offset, sizeof(offset));
+        token_files[idx].read((char *)&length, sizeof(length));
+
+        cursors.push_back({move(token), offset, length, idx, 0, num_tokens});
         posting_files[idx].open(partial_dir + "/postings.bin", ios::binary);
     }
 
@@ -449,65 +487,67 @@ void merge_tier_postings(
 
     while (!cursors.empty()) {
         string min_token = cursors[0].token;
-        for (const auto &cursor : cursors) {
-            if (cursor.token < min_token) {
-                min_token = cursor.token;
-            }
+        for (const auto &c : cursors) {
+            if (c.token < min_token)
+                min_token = c.token;
         }
 
-        vector<size_t> matching_cursors;
+        vector<size_t> matching;
         for (size_t i = 0; i < cursors.size(); i++) {
-            if (cursors[i].token == min_token) {
-                matching_cursors.push_back(i);
-            }
+            if (cursors[i].token == min_token)
+                matching.push_back(i);
         }
 
-        unordered_map<int32_t, vector<int32_t>> merged_title;
-        unordered_map<int32_t, vector<int32_t>> merged_body;
+        vector<vector<pair<int32_t, vector<int32_t>>>> title_lists;
+        vector<vector<pair<int32_t, vector<int32_t>>>> body_lists;
+        title_lists.reserve(matching.size());
+        body_lists.reserve(matching.size());
 
-        for (size_t cursor_idx : matching_cursors) {
-            const auto &cursor = cursors[cursor_idx];
-            size_t pi = cursor.partial_idx;
+        for (size_t cursor_idx : matching) {
+            const auto &cur = cursors[cursor_idx];
+            size_t pi = cur.partial_idx;
 
             int doc_offset = 0;
             for (size_t j = 0; j < pi; j++) {
                 doc_offset += partial_doc_counts[j];
             }
 
-            posting_files[pi].seekg(cursor.offset);
+            posting_files[pi].seekg(cur.offset);
 
             int32_t title_size;
             posting_files[pi].read((char *)&title_size, sizeof(title_size));
+            vector<pair<int32_t, vector<int32_t>>> title_list;
+            title_list.reserve(static_cast<size_t>(max(0, title_size)));
             for (int32_t i = 0; i < title_size; i++) {
                 int32_t docid, count;
                 posting_files[pi].read((char *)&docid, sizeof(docid));
                 posting_files[pi].read((char *)&count, sizeof(count));
-
                 vector<int32_t> positions(count);
                 posting_files[pi].read((char *)positions.data(), count * sizeof(int32_t));
-
-                int32_t adjusted_docid = docid + doc_offset;
-                if (doc_ids_to_include.find(adjusted_docid) != doc_ids_to_include.end()) {
-                    merged_title[adjusted_docid] = positions;
-                }
+                title_list.emplace_back(docid + doc_offset, move(positions));
             }
 
             int32_t body_size;
             posting_files[pi].read((char *)&body_size, sizeof(body_size));
+            vector<pair<int32_t, vector<int32_t>>> body_list;
+            body_list.reserve(static_cast<size_t>(max(0, body_size)));
             for (int32_t i = 0; i < body_size; i++) {
                 int32_t docid, count;
                 posting_files[pi].read((char *)&docid, sizeof(docid));
                 posting_files[pi].read((char *)&count, sizeof(count));
-
                 vector<int32_t> positions(count);
                 posting_files[pi].read((char *)positions.data(), count * sizeof(int32_t));
-
-                int32_t adjusted_docid = docid + doc_offset;
-                if (doc_ids_to_include.find(adjusted_docid) != doc_ids_to_include.end()) {
-                    merged_body[adjusted_docid] = positions;
-                }
+                body_list.emplace_back(docid + doc_offset, move(positions));
             }
+
+            title_lists.push_back(move(title_list));
+            body_lists.push_back(move(body_list));
         }
+
+        vector<pair<int32_t, vector<int32_t>>> merged_title =
+            kway_merge_posting_lists(title_lists, doc_ids_to_include);
+        vector<pair<int32_t, vector<int32_t>>> merged_body =
+            kway_merge_posting_lists(body_lists, doc_ids_to_include);
 
         if (!merged_title.empty() || !merged_body.empty()) {
             uint64_t posting_start = final_postings.tellp();
@@ -547,59 +587,48 @@ void merge_tier_postings(
         vector<TokenCursor> new_cursors;
         for (size_t i = 0; i < cursors.size(); i++) {
             bool was_matched = false;
-            for (size_t match_idx : matching_cursors) {
-                if (match_idx == i) {
+            for (size_t m : matching) {
+                if (m == i) {
                     was_matched = true;
                     break;
                 }
             }
 
             if (was_matched) {
-                auto &cursor = cursors[i];
-                cursor.cursor_pos++;
+                TokenCursor c = cursors[i];
+                c.cursor_pos++;
 
-                if (cursor.cursor_pos < cursor.total_tokens) {
-                    size_t pi = cursor.partial_idx;
-
+                if (c.cursor_pos < c.total_tokens) {
+                    size_t pi = c.partial_idx;
                     uint16_t token_len;
                     token_files[pi].read((char *)&token_len, sizeof(token_len));
-
                     string token(token_len, ' ');
                     token_files[pi].read(&token[0], token_len);
-
                     uint64_t offset, length;
                     token_files[pi].read((char *)&offset, sizeof(offset));
                     token_files[pi].read((char *)&length, sizeof(length));
-
-                    cursor.token = token;
-                    cursor.offset = offset;
-                    cursor.length = length;
-
-                    new_cursors.push_back(cursor);
+                    c.token = move(token);
+                    c.offset = offset;
+                    c.length = length;
+                    new_cursors.push_back(move(c));
                 }
             } else {
-                new_cursors.push_back(cursors[i]);
+                new_cursors.push_back(move(cursors[i]));
             }
         }
-
-        merged_title.clear();
-        merged_body.clear();
-
-        cursors = new_cursors;
+        cursors = move(new_cursors);
     }
 
     final_tokens_idx.seekp(tokens_count_pos);
     final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
 
     for (auto &f : posting_files) {
-        if (f.is_open()) {
+        if (f.is_open())
             f.close();
-        }
     }
     for (auto &f : token_files) {
-        if (f.is_open()) {
+        if (f.is_open())
             f.close();
-        }
     }
     final_postings.close();
     final_tokens_idx.close();

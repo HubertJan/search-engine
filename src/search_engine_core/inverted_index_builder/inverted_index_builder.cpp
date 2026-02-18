@@ -90,7 +90,18 @@ void InvertedIndexBuilder::add_token(
 }
 
 void InvertedIndexBuilder::persist_to_disk() {
-    unordered_map<string, ByteRange> dictionary;
+    // Sort by token string so dictionary and postings are written in token order.
+    vector<pair<string, int>> sorted_tokens(token_idxs.begin(), token_idxs.end());
+    sort(
+        sorted_tokens.begin(),
+        sorted_tokens.end(),
+        [](const pair<string, int> &a, const pair<string, int> &b) {
+            return a.first < b.first;
+        }
+    );
+
+    vector<pair<string, ByteRange>> dictionary;
+    dictionary.reserve(sorted_tokens.size());
 
     ofstream postings(base_dir / "postings.bin", ios::binary);
     if (!postings.is_open()) {
@@ -98,15 +109,16 @@ void InvertedIndexBuilder::persist_to_disk() {
         throw runtime_error("failed to open postings.bin");
     }
 
-    for (const auto &p : token_idxs) {
-        uint64_t start = postings.tellp();
+    for (const auto &p : sorted_tokens) {
+        const string &token = p.first;
         int idx = p.second;
 
+        uint64_t start = postings.tellp();
         write_posting_list(postings, title_postings[idx]);
         write_posting_list(postings, body_postings[idx]);
-
         uint64_t end = postings.tellp();
-        dictionary[p.first] = {start, end - start};
+
+        dictionary.emplace_back(token, ByteRange{start, end - start});
     }
     postings.close();
 
@@ -116,14 +128,14 @@ void InvertedIndexBuilder::persist_to_disk() {
         throw runtime_error("failed to open tokens.idx");
     }
 
-    uint32_t N = dictionary.size();
+    uint32_t N = static_cast<uint32_t>(dictionary.size());
     dict_out.write((char *)&N, sizeof(N));
 
     for (const auto &p : dictionary) {
         const string &token = p.first;
         const auto &meta = p.second;
 
-        uint16_t len = token.size();
+        uint16_t len = static_cast<uint16_t>(token.size());
         dict_out.write((char *)&len, sizeof(len));
         dict_out.write(token.data(), len);
         dict_out.write((char *)&meta.offset, sizeof(meta.offset));
@@ -177,12 +189,22 @@ int InvertedIndexBuilder::get_doc_count() const {
 void InvertedIndexBuilder::write_posting_list(
     ofstream &postings, const unordered_map<int, vector<int>> &pl
 ) {
-    int32_t size = static_cast<int32_t>(pl.size());
+    // Sort by doc ID so posting lists are written in doc order.
+    vector<pair<int, vector<int>>> entries(pl.begin(), pl.end());
+    sort(
+        entries.begin(),
+        entries.end(),
+        [](const pair<int, vector<int>> &a, const pair<int, vector<int>> &b) {
+            return a.first < b.first;
+        }
+    );
+
+    int32_t size = static_cast<int32_t>(entries.size());
     postings.write((char *)&size, sizeof(size));
 
-    for (const auto &entry : pl) {
+    for (const auto &entry : entries) {
         int32_t docid = entry.first;
-        int32_t count = entry.second.size();
+        int32_t count = static_cast<int32_t>(entry.second.size());
 
         postings.write((char *)&docid, sizeof(docid));
         postings.write((char *)&count, sizeof(count));
