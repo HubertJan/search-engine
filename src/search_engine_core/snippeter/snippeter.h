@@ -27,8 +27,7 @@ class Snippeter {
         const string &highlight_end = "[/bold yellow]"
     );
 
-    string get_highlighted_title(const Document &doc);
-    string get_highlighted_snippet(const Document &doc);
+    string get_highlighted_snippet(const string &input, const vector<StemmedToken> &input_tokens);
 
   private:
     Tokenizer tokenizer;
@@ -38,16 +37,13 @@ class Snippeter {
     vector<vector<string>> stemmed_queries;
 
     pair<string, vector<StemmedToken>>
-    get_snippet(const string &body, const vector<StemmedToken> &body_tokens);
-
-    vector<vector<StemmedToken>> get_body_windows(const vector<StemmedToken> &body_tokens
-    );
+    get_snippet(const string &input, const vector<StemmedToken> &input_tokens);
 
     vector<size_t>
     find_query_matches(const vector<StemmedToken> &tokens, const vector<string> &query);
 
     WindowRanking
-    rank_window(const string &body, const vector<StemmedToken> &window_tokens);
+    rank_window(const string &window, const vector<StemmedToken> &window_tokens);
 
     string
     highlight_string(const string &input, const vector<StemmedToken> &input_tokens);

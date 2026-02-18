@@ -187,9 +187,9 @@ def search(
                     continue
                 table.add_row(
                     doc.id,
-                    snippeter.get_highlighted_title(doc),
+                    snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
                     doc.url,
-                    snippeter.get_highlighted_snippet(doc),
+                    snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
                 )
             end = time.perf_counter()
             console.print(

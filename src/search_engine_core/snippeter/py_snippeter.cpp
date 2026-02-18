@@ -16,17 +16,11 @@ void bind_snippeter(py::module_ &m) {
             py::arg("highlight_end") = "[/bold yellow]"
         )
         .def(
-            "get_highlighted_title",
-            &Snippeter::get_highlighted_title,
-            py::arg("doc"),
-            "Return the document title with query matches highlighted"
-        )
-        .def(
             "get_highlighted_snippet",
             &Snippeter::get_highlighted_snippet,
-            py::arg("doc"),
-            "Return the best snippet from the document body with query matches "
-            "highlighted"
+            py::arg("input"),
+            py::arg("input_tokens"),
+            "Return the best snippet from the given input with query matches highlighted"
         )
         .def("__repr__", [](const Snippeter &s) { return "<Snippeter>"; });
 }

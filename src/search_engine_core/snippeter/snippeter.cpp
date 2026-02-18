@@ -10,11 +10,13 @@ using namespace std;
 bool WindowRanking::operator<(const WindowRanking &other) const {
     if (query_occurrences != other.query_occurrences)
         return query_occurrences < other.query_occurrences;
-    if (length != other.length)
-        return length < other.length;
+    if (abs(length - other.length) > 10)
+        return length > other.length;
     if (sentence_start != other.sentence_start)
         return sentence_start < other.sentence_start;
-    return asymmetry > other.asymmetry;
+    if (asymmetry != other.asymmetry)
+        return asymmetry < other.asymmetry;
+    return length > other.length;
 }
 
 Snippeter::Snippeter(
@@ -36,26 +38,17 @@ Snippeter::Snippeter(
     }
 }
 
-string Snippeter::get_highlighted_title(const Document &doc) {
-    string truncated = doc.title;
-    if (truncated.size() > window_size) {
-        truncated.resize(window_size);
-        truncated += "...";
-    }
-    return highlight_string(truncated, doc.title_tokens);
-}
-
-string Snippeter::get_highlighted_snippet(const Document &doc) {
-    auto [snippet, tokens] = get_snippet(doc.body, doc.body_tokens);
+string Snippeter::get_highlighted_snippet(const string &input, const vector<StemmedToken> &input_tokens) {
+    auto [snippet, tokens] = get_snippet(input, input_tokens);
     if (tokens.empty())
         return snippet;
 
     string prefix;
-    if (tokens.front().start != doc.body_tokens.front().start)
+    if (tokens.front().start != input_tokens.front().start)
         prefix = "...";
 
     string postfix;
-    if (tokens.back().end != doc.body_tokens.back().end)
+    if (tokens.back().end != input_tokens.back().end)
         postfix = "...";
 
     string highlighted = highlight_string(snippet, tokens);
@@ -63,8 +56,8 @@ string Snippeter::get_highlighted_snippet(const Document &doc) {
 }
 
 pair<string, vector<StemmedToken>>
-Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_tokens) {
-    if (body_tokens.empty())
+Snippeter::get_snippet(const string &input, const vector<StemmedToken> &input_tokens) {
+    if (input_tokens.empty())
         return {"", {}};
 
     size_t best_start = 0, best_end = 0;
@@ -72,16 +65,16 @@ Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_toke
     WindowRanking best_rank;
 
     size_t start_idx = 0;
-    for (size_t end_idx = 0; end_idx < body_tokens.size(); ++end_idx) {
-        while (body_tokens[end_idx].end - body_tokens[start_idx].start >
+    for (size_t end_idx = 0; end_idx < input_tokens.size(); ++end_idx) {
+        while (input_tokens[end_idx].end - input_tokens[start_idx].start >
                static_cast<int>(window_size)) {
             ++start_idx;
         }
 
         WindowRanking current_rank = rank_window(
-            body,
+            input,
             vector<StemmedToken>(
-                body_tokens.begin() + start_idx, body_tokens.begin() + end_idx + 1
+                input_tokens.begin() + start_idx, input_tokens.begin() + end_idx + 1
             )
         );
 
@@ -97,10 +90,10 @@ Snippeter::get_snippet(const string &body, const vector<StemmedToken> &body_toke
         return {"", {}};
 
     const auto &best_window_tokens = vector<StemmedToken>(
-        body_tokens.begin() + best_start, body_tokens.begin() + best_end + 1
+        input_tokens.begin() + best_start, input_tokens.begin() + best_end + 1
     );
 
-    string best_window = body.substr(
+    string best_window = input.substr(
         best_window_tokens.front().start,
         best_window_tokens.back().end - best_window_tokens.front().start
     );
@@ -132,7 +125,7 @@ vector<size_t> Snippeter::find_query_matches(
 }
 
 WindowRanking
-Snippeter::rank_window(const string &body, const vector<StemmedToken> &window_tokens) {
+Snippeter::rank_window(const string &window, const vector<StemmedToken> &window_tokens) {
     int window_start = window_tokens.front().start;
     int window_end = window_tokens.back().end;
     int window_len = window_end - window_start;
@@ -156,7 +149,7 @@ Snippeter::rank_window(const string &body, const vector<StemmedToken> &window_to
     if (window_start == 0) {
         sentence_start = true;
     } else if (window_start >= 2) {
-        string prefix = body.substr(window_start - 2, 2);
+        string prefix = window.substr(window_start - 2, 2);
         sentence_start = prefix.find_first_of(".?!:-") != string::npos;
     }
 
