@@ -220,4 +220,6 @@ ranking_model.pth
 shared_folder
 
 # Ignore cursor folder
-.cursor/
+.cursor/*
+# Keep worktreees config to avoid issues
+!.cursor/worktrees.json

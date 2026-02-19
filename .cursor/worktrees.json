@@ -1,0 +1,7 @@
+{
+  "setup-worktree": [
+    "uv venv",
+    "source .venv/bin/activate && uv pip install -r requirements.txt",
+    "cp $ROOT_WORKTREE_PATH/.env .env"
+  ]
+}
