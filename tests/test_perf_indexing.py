@@ -1,6 +1,5 @@
 """Performance tests for index building (marked with @pytest.mark.perf)."""
 
-import time
 from pathlib import Path
 
 import pytest
@@ -12,31 +11,20 @@ SMALL_TSV = TESTS_DIR / "data" / "small.tsv"
 BENCHMARK_DIR = TESTS_DIR / "data" / "benchmark_datasets"
 
 
-def _timed_build(build_fn, rounds: int = 2):
-    """Run build_fn multiple times and return (result, min time in seconds)."""
-    result = None
-    min_time = float("inf")
-    for _ in range(rounds):
-        start = time.perf_counter()
-        result = build_fn()
-        elapsed = time.perf_counter() - start
-        min_time = min(min_time, elapsed)
-    return result, min_time
-
-
 @pytest.mark.perf
-def test_small_index_is_fast(tmp_path: Path):
-    result, min_time = _timed_build(
-        lambda: build_tiered_index(
+def test_small_index_is_fast(benchmark, tmp_path: Path):
+    def build():
+        return build_tiered_index(
             filename=str(SMALL_TSV),
             index_dir=str(tmp_path / "index"),
             percentiles=[],
             verbose=False,
         )
-    )
+
+    result = benchmark(build)
     assert result is not None
     assert result.num_documents > 0
-    assert min_time < 1.5
+    assert benchmark.stats["mean"] < 2.0
 
 
 @pytest.mark.perf
@@ -107,7 +95,7 @@ def test_indexing_scaling_sub_quadratic(tmp_path: Path):
     )
     assert result_1m.total_time > 0 and result_10m.total_time > 0
     # Allow up to 15x to account for variance and small datasets
-    assert result_10m.total_time < 15 * result_1m.total_time, (
+    assert result_10m.total_time < 10 * result_1m.total_time, (
         f"10M indexing took {result_10m.total_time:.1f}s, "
-        f"expected < 15 * {result_1m.total_time:.1f}s (sub-quadratic scaling)"
+        f"expected < 10 * {result_1m.total_time:.1f}s (sub-quadratic scaling)"
     )
