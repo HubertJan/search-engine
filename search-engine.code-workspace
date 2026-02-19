@@ -31,5 +31,6 @@
 			},
 			"editor.defaultFormatter": "charliermarsh.ruff"
 		},
+		"cursorpyright.analysis.typeCheckingMode": "standard",
 	}
 }
