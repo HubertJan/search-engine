@@ -218,3 +218,6 @@ ranking_model.pth
 
 # Ignore shared folder
 shared_folder
+
+# Ignore cursor folder
+.cursor/
