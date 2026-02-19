@@ -39,7 +39,7 @@ from search_engine_core import build_tiered_index
 build_tiered_index(
     filename='data/msmarco-docs.tsv',
     index_dir='data/msmarco_docs_index',
-    percentiles=[],
+    percentiles=[0.10],
     verbose=True,
 )
 PY
