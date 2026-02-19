@@ -15,7 +15,6 @@
 			"pyright"
 		],
 		"python.analysis.generateWithTypeAnnotation": true,
-		"python.languageServer": "Pylance",
 		"jupyter.runStartupCommands": [
 			"%load_ext dotenv",
 			"%dotenv -o"
