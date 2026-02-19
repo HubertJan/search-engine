@@ -38,6 +38,11 @@ requires = ["setuptools>=61.0", "wheel", "pybind11"]
 build-backend = "setuptools.build_meta"
 
 
+[tool.pytest.ini_options]
+markers = [
+    "perf: marks performance/benchmark tests (deselect with '-m \"not perf\"')",
+]
+
 [dependency-groups]
 dev = [
     "ipykernel>=7.1.0",
