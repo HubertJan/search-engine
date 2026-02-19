@@ -9,6 +9,8 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+_skbuild/
+.clangd
 develop-eggs/
 dist/
 downloads/
@@ -223,3 +225,41 @@ shared_folder
 .cursor/*
 # Keep worktreees config to avoid issues
 !.cursor/worktrees.json
+
+# CMake generated
+CMakeCache.txt
+CMakeFiles/
+CTestTestfile.cmake
+DartConfiguration.tcl
+cmake_install.cmake
+compile_commands.json
+Makefile
+_deps/
+Testing/
+clangd.in
+
+# C++ generated
+*.o
+*.obj
+*.a
+*.lo
+*.la
+*.lai
+*.su
+.libs/
+.deps/
+*.dylib
+*.ilk
+*.pdb
+*.exp
+*.exe
+*.out
+*.i*86
+*.x86_64
+*.ii
+*.s
+*.gcno
+*.gcda
+*.gcov
+lib*.a
+tests_cpp/

@@ -6,30 +6,37 @@ To be able to use `nlp`, our tokenizer library, you have to first run:
 
 `python -m spacy download en_core_web_sm`
 
-## C extension (libstemmer)
+## Build and install
 
-The `search_engine_core` extension links against the Snowball libstemmer C library. Install it so the build can find it (no hardcoded paths):
+Install the package (including the `search_engine_core` C++ extension):
 
-1. **Build libstemmer_c** (from the [Snowball download page](https://snowballstem.org/download.html)):
-   ```bash
-   cd /path/to/libstemmer_c-3.0.0
-   make
-   ```
+```bash
+pip install .
+```
 
-2. **Install to a standard prefix** (pick one):
-   - **System-wide** (recommended if you have sudo):
-     ```bash
-     sudo cp libstemmer.a /usr/local/lib/
-     sudo cp -r include/* /usr/local/include/
-     ```
-   - **User-local** (no sudo): from the libstemmer_c directory run:
-     ```bash
-     /path/to/search-engine/scripts/install_libstemmer.sh "$HOME/.local"
-     ```
-     (Or copy `libstemmer.a` to `~/.local/lib/` and `include/*` to `~/.local/include/`.)
+For an editable install during development:
 
-   Alternatively, use a custom path and set `STEMMER_PREFIX` when building:
-   ```bash
-   export STEMMER_PREFIX=/path/to/libstemmer_c-3.0.0
-   pip install -e .
-   ```
+```bash
+pip install -e .
+```
+
+The build uses **scikit-build-core** and **CMake**. The **libstemmer** dependency (Snowball stemming) is fetched and built automatically from [zvelo/libstemmer](https://github.com/zvelo/libstemmer) via CMake’s `ExternalProject_Add`; you do not need to install libstemmer manually. The first build requires network access to clone the repository.
+
+For environments without network access, you can still install libstemmer to a prefix and point the build at it, or use the optional script:
+
+```bash
+# From the libstemmer_c source directory after building with make:
+/path/to/search-engine/scripts/install_libstemmer.sh "$HOME/.local"
+```
+
+## C++ tests
+
+To build and run the pure C++ tests (no Python):
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Test executables are also available under `build/tests_cpp/`.

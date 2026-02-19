@@ -30,12 +30,15 @@ dependencies = [
 search-engine = "search_engine.cli:app"
 tokenize-msmarco = "search_engine.scripts.tokenize_msmarco:main"
 
-[tool.hatch.metadata]
-allow-direct-references = true
-
 [build-system]
-requires = ["setuptools>=61.0", "wheel", "pybind11"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.10", "pybind11>=3.0.1"]
+build-backend = "scikit_build_core.build"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+# search_engine_core has no __init__.py; its .so and stub are installed by CMake
+wheel.packages = ["src/search_engine"]
+cmake.define.CMAKE_EXPORT_COMPILE_COMMANDS = "ON"
 
 
 [tool.pytest.ini_options]
