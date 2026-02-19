@@ -10,10 +10,15 @@ from search_engine.query_parser import parse_query
 from search_engine_core import InvertedIndex, build_tiered_index
 
 MSMARCO_INDEX_PATH = Path(
-    "/sc/home/hubert.tomaszczak/search-engine/shared_folder/msmarco_docs_index_two_tiers"
+    "/sc/projects/sci-herbrich/chair/lora-bp/search_engine/msmarco_docs_index"
 )
 SMALL_TSV_PATH = Path(__file__).resolve().parent / "data" / "small.tsv"
-MSMARCO_5M_TSV_PATH = Path(__file__).resolve().parent / "data" / "benchmark_datasets" / "msmarco-docs-5M.tsv"
+MSMARCO_5M_TSV_PATH = (
+    Path(__file__).resolve().parent
+    / "data"
+    / "benchmark_datasets"
+    / "msmarco-docs-5M.tsv"
+)
 
 
 def _find_tier_for_document(index: InvertedIndex, doc_id: int) -> int | None:
@@ -21,7 +26,9 @@ def _find_tier_for_document(index: InvertedIndex, doc_id: int) -> int | None:
     doc = index.get_document(doc_id)
     if doc is None:
         return None
-    tokens = [t.stemmed for t in doc.title_tokens] + [t.stemmed for t in doc.body_tokens]
+    tokens = [t.stemmed for t in doc.title_tokens] + [
+        t.stemmed for t in doc.body_tokens
+    ]
     seen: set[str] = set()
     for token in tokens:
         if token in seen:
@@ -49,7 +56,9 @@ def _check_document_posting_consistency(index: InvertedIndex, doc_id: int) -> No
         raise AssertionError(
             f"Document {doc_id} has no tier: none of its tokens appear in any tier's postings"
         )
-    tokens = [t.stemmed for t in doc.title_tokens] + [t.stemmed for t in doc.body_tokens]
+    tokens = [t.stemmed for t in doc.title_tokens] + [
+        t.stemmed for t in doc.body_tokens
+    ]
     seen: set[str] = set()
     for token in tokens:
         if token in seen:
@@ -80,15 +89,15 @@ def msmarco_index() -> InvertedIndex:
 
 
 def test_celtic_knots_returns_at_least_one_result(msmarco_index: InvertedIndex) -> None:
-    """Query 'metal earthi' using normal search (as in search.py) returns at least one result."""
-    query = parse_query("metal earthi")
+    """Query 'celtic knots' using normal search (as in search.py) returns at least one result."""
+    query = parse_query("celtic knots")
     document_set = search_engine.search(
         msmarco_index,
         query,
         min_results=1,
     )
     assert len(document_set.documents) >= 1, (
-        "Expected at least one result for query 'metal earthi'"
+        "Expected at least one result for query 'celtic knots'"
     )
 
 
