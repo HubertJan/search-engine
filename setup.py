@@ -14,6 +14,8 @@ def default_lib_dirs() -> list[str]:
         Path("/opt/homebrew/lib"),
         Path("/usr/local/lib"),
         Path("/usr/lib"),
+        Path("/usr/lib/x86_64-linux-gnu"),
+        Path.home() / ".local" / "lib",
     ]
     return [str(p) for p in candidates if p.exists()]
 
@@ -22,6 +24,7 @@ def default_include_dirs() -> list[str]:
     candidates = [
         Path("/opt/homebrew/include"),
         Path("/usr/local/include"),
+        Path.home() / ".local" / "include",
     ]
     return [str(p) for p in candidates if p.exists()]
 
