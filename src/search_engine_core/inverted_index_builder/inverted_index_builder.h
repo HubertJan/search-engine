@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "../common/bm25.h"
 #include "../common/types.h"
 
 using namespace std;
@@ -63,3 +65,81 @@ class InvertedIndexBuilder {
 
     void write_stemmed_tokens(ofstream &out, const vector<StemmedToken> &v);
 };
+
+struct PartialIndicesResult {
+    vector<string> partial_index_dirs;
+    BM25Stats bm25_stats;
+    double merge_time;
+    double bm25_collection_time;
+    double tokenize_time;
+    double register_time;
+    double add_tokens_time;
+    double memory_estimation_time;
+    double persist_time;
+};
+
+struct TierSplit {
+    vector<set<int>> tier_doc_ids;
+};
+
+struct IndexBuildResult {
+    double total_time;
+    double counting_time;
+    double tokenization_time;
+    double bm25_time;
+    double bm25_collection_time;
+    double tokenize_time;
+    double register_time;
+    double add_tokens_time;
+    double memory_estimation_time;
+    double persist_time;
+    double merge_time;
+    int num_documents;
+    vector<int> tier_doc_counts;
+    string index_path;
+};
+
+int count_documents(string filename, bool verbose);
+
+PartialIndicesResult build_partial_indices(
+    const string &filename,
+    const string &index_dir,
+    int num_documents,
+    size_t max_memory_bytes,
+    bool verbose
+);
+
+TierSplit determine_tier_splits(
+    const BM25Stats &bm25_stats,
+    int num_documents,
+    const vector<double> &percentiles,
+    bool verbose
+);
+
+void merge_all_documents(
+    const vector<string> &partial_index_dirs,
+    const string &index_dir,
+    bool verbose
+);
+
+void merge_tier_postings(
+    const vector<string> &partial_index_dirs,
+    const string &tier_dir,
+    const set<int> &doc_ids_to_include,
+    bool verbose
+);
+
+void merge_tiered_indices(
+    const vector<string> &partial_index_dirs,
+    const string &index_dir,
+    const vector<set<int>> &tier_doc_ids,
+    bool verbose
+);
+
+IndexBuildResult build_tiered_index(
+    const string &filename,
+    const string &index_dir,
+    const vector<double> &percentiles = vector<double>(),
+    size_t max_memory_mb = 500,
+    bool verbose = false
+);
