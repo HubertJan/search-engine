@@ -1,11 +1,11 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
+#include <fstream>
 #include <map>
 #include <string>
 #include <unordered_map>
-#include <fstream>
-#include <cstdint>
 #include <unordered_set>
 #include <vector>
 
@@ -36,9 +36,7 @@ struct BM25Stats {
     // and update `document_frequency`, `document_lengths` and
     // `term_freq_offsets` accordingly.
     void add_document_term_frequencies(
-        int doc_id,
-        const unordered_map<string, int> &term_freq_map,
-        int doc_length
+        int doc_id, const unordered_map<string, int> &term_freq_map, int doc_length
     );
     unordered_map<string, int> get_term_frequencies_for_doc(int doc_id) const;
 

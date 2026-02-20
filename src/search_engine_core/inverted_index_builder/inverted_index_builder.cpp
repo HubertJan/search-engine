@@ -26,7 +26,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// K-way merge of sorted lists (docid, positions); output only docids in doc_ids_to_include.
+// K-way merge of sorted lists (docid, positions); output only docids in
+// doc_ids_to_include.
 vector<pair<int32_t, vector<int32_t>>> kway_merge_posting_lists(
     const vector<vector<pair<int32_t, vector<int32_t>>>> &lists,
     const set<int> &doc_ids_to_include
@@ -61,7 +62,7 @@ vector<pair<int32_t, vector<int32_t>>> kway_merge_posting_lists(
     return out;
 }
 
-}  // namespace
+} // namespace
 
 InvertedIndexBuilder::InvertedIndexBuilder(const string &index_dir) {
     base_dir = index_dir;
@@ -550,9 +551,7 @@ TierSplit determine_tier_splits(
 }
 
 void merge_all_documents(
-    const vector<string> &partial_index_dirs,
-    const string &index_dir,
-    bool verbose
+    const vector<string> &partial_index_dirs, const string &index_dir, bool verbose
 ) {
     if (verbose) {
         cout << "\nMerging documents from " << partial_index_dirs.size()
@@ -863,9 +862,7 @@ void merge_tiered_indices(
         if (verbose) {
             cout << "\nMerging tier " << (tier + 1) << "..." << endl;
         }
-        merge_tier_postings(
-            partial_index_dirs, tier_dir, tier_doc_ids[tier], verbose
-        );
+        merge_tier_postings(partial_index_dirs, tier_dir, tier_doc_ids[tier], verbose);
     }
 
     fs::remove_all(index_dir + "/.temp");
@@ -968,7 +965,8 @@ IndexBuildResult build_tiered_index(
     result.index_path = index_dir;
 
     for (size_t i = 0; i < tier_split.tier_doc_ids.size(); i++) {
-        result.tier_doc_counts.push_back(static_cast<int>(tier_split.tier_doc_ids[i].size()));
+        result.tier_doc_counts.push_back(static_cast<int>(tier_split.tier_doc_ids[i].size(
+        )));
     }
 
     return result;

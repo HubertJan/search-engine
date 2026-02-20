@@ -76,7 +76,7 @@ class Embedder:
         if self.embed_dim:
             return embedding[0, : self.embed_dim]
         return embedding[0]
-            
+
 
     def get_embeddings(self, texts: list[str]) -> np.ndarray:
         assert getattr(self, "model", None) is not None, (

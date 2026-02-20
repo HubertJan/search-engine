@@ -105,14 +105,16 @@ BM25Stats::BM25Stats(const BM25Stats &other) {
 }
 
 BM25Stats &BM25Stats::operator=(const BM25Stats &other) {
-    if (this == &other) return *this;
+    if (this == &other)
+        return *this;
     total_documents = other.total_documents;
     document_frequency = other.document_frequency;
     document_lengths = other.document_lengths;
     term_freq_offsets = other.term_freq_offsets;
     term_freqs_filename = other.term_freqs_filename;
     // Do NOT copy or open the ofstream in assignment; ensure local stream is closed.
-    if (term_freqs_ofs.is_open()) term_freqs_ofs.close();
+    if (term_freqs_ofs.is_open())
+        term_freqs_ofs.close();
     avg_document_length = other.avg_document_length;
     return *this;
 }

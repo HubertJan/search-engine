@@ -61,7 +61,9 @@ optional<PostingLists> InvertedIndex::get_postings(const string &token, const in
 
     postings_in[tier].seekg(it->second.offset);
 
-    return PostingLists{read_posting_list(postings_in[tier]), read_posting_list(postings_in[tier])};
+    return PostingLists{
+        read_posting_list(postings_in[tier]), read_posting_list(postings_in[tier])
+    };
 }
 
 optional<Document> InvertedIndex::get_document(int docid) {
