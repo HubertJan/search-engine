@@ -3,12 +3,13 @@ from enum import StrEnum
 import math
 import numpy as np
 import os
+import pandas as pd
 from pathlib import Path
 import torch
 from tqdm import tqdm
 
 from sentence_transformers import SentenceTransformer
-from search_engine_core import InvertedIndex
+from search_engine_core import InvertedIndex, Document
 
 
 class EmbeddingModel(StrEnum):
@@ -19,18 +20,20 @@ class EmbeddingModel(StrEnum):
 class Embedder:
     def __init__(
         self,
-        embed_dim: int = 64,
-        batch_size: int = 32,
+        embed_dim: int | None = 64,
+        batch_size: int = 128,
         embed_dtype: str = "float64",
-        embed_model: EmbeddingModel = EmbeddingModel.MINI_LM,
+        embed_model: EmbeddingModel | None = EmbeddingModel.MINI_LM,
     ):
         self.embed_dim = embed_dim
         self.batch_size = batch_size
         self.dtype = embed_dtype
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = SentenceTransformer(
-            embed_model, device=self.device, trust_remote_code=True
-        )
+        if embed_model:
+            self.model = SentenceTransformer(
+                embed_model, device=self.device, trust_remote_code=True
+            )
+
         csv.field_size_limit(10 * (1024**2))
 
     @property
@@ -39,6 +42,16 @@ class Embedder:
             "Emeddings are not loaded into memory."
         )
         return self._index_embeddings
+
+
+    def get_doc_embedding(self, doc_idx: int) -> np.ndarray:
+        assert getattr(self, "_index_embeddings", None) is not None, (
+            "Emeddings are not loaded into memory."
+        )
+        if doc_idx < 0 or doc_idx >= self._index_embeddings.shape[0]:
+            raise IndexError(f"Index {doc_idx} out of range.")
+        return self._index_embeddings[doc_idx]
+
 
     def search(self, query: str, num_results: int) -> list[int]:
         assert getattr(self, "_index_embeddings", None) is not None, (
@@ -54,6 +67,9 @@ class Embedder:
 
 
     def get_embedding(self, texts: str) -> np.ndarray:
+        assert getattr(self, "model", None) is not None, (
+            "Embedding model not loaded."
+        )
         embedding = self.model.encode(
             [texts], convert_to_numpy=True, normalize_embeddings=True
         )
@@ -63,8 +79,10 @@ class Embedder:
             
 
     def get_embeddings(self, texts: list[str]) -> np.ndarray:
+        assert getattr(self, "model", None) is not None, (
+            "Embedding model not loaded."
+        )
         all_embeddings = []
-
         for i in range(0, len(texts), self.batch_size):
             batch_texts = texts[i : i + self.batch_size]
             batch_embeddings = self.model.encode(
@@ -91,7 +109,7 @@ class Embedder:
         ).copy()
 
 
-    def create_embeddings_for_index(self, index_path: Path):
+    def create_embeddings_for_index(self, index_path: Path, out_path: Path | None):
         def stream_documents(inverted_index: InvertedIndex):
             for doc_idx in range(inverted_index.num_documents):
                 doc = inverted_index.get_document(doc_idx)
@@ -107,7 +125,7 @@ class Embedder:
             if batch:
                 yield batch
 
-        embeddings_path = os.path.join(index_path, "embeddings.bin")
+        embeddings_path = out_path or os.path.join(index_path, "embeddings.bin")
 
         if os.path.exists(embeddings_path):
             os.remove(embeddings_path)
@@ -124,7 +142,8 @@ class Embedder:
                 emb.tofile(f)
 
 
-    def compute_similarities(self, query: str, texts: list[str]) -> np.ndarray:
+    def compute_similarities(self, query: str, docs: list[Document]) -> np.ndarray:
+        texts = [f"{doc.title}\n\n{doc.body}" for doc in docs]
         text_embeddings = self.get_embeddings(texts)
         query_embedding = self.get_embedding(query)
 
@@ -135,5 +154,8 @@ class Embedder:
 
 
 if __name__ == "__main__":
-    embedder = Embedder()
-    embedder.create_embeddings_for_index(index_path="indexes/small.tsv")
+    embedder = Embedder(embed_dim=None)
+    embedder.create_embeddings_for_index(
+        index_path=Path(__file__).parents[2] / "indexes" / "msmarco_index",
+        out_path=Path(__file__).parents[2] / "msmarco_full_embeddings.bin"
+    )

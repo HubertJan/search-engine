@@ -1,7 +1,9 @@
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import torch
+from rank_bm25 import BM25Okapi
 
+from search_engine.ltr.dataset_utils import FeatureEmbedder
 from search_engine.embedder import Embedder
 from search_engine_core import (
     Document,
@@ -15,7 +17,7 @@ from search_engine_core import (
 )
 
 FEATURE_NAMES = [
-    # "embed_cosine_similarity",
+    "embed_cosine_similarity",
     "bm25_url",
     "bm25_title",
     "bm25_body",
@@ -32,14 +34,16 @@ FEATURE_NAMES = [
 ]
 
 class FeatureExtractor:
-    def __init__(self):
+    def __init__(
+        self,
+        embedder: Embedder | FeatureEmbedder | None = Embedder(embed_dim=None),
+    ):
         self.tokenizer = Tokenizer()
-        self.embedder = Embedder()
+        self.embedder = embedder or Embedder(embed_dim=None, embed_model=None)
 
 
     def get_features(self, query: str, docs: list[Document]):
         tokenized_query = [token.stemmed for token in self.tokenizer.tokenize(query)]
-        texts = [f"{doc.title}\n\n{doc.body}" for doc in docs]
         tokenized_urls = [
             [token.stemmed for token in self.tokenizer.tokenize(doc.url)]
             for doc in docs
@@ -59,10 +63,10 @@ class FeatureExtractor:
         urls = [doc.url for doc in docs]
 
         return {
-            # "embed_cosine_similarity": self.embedder.compute_similarities(query, texts),
-            "bm25_url": get_bm25_scores(tokenized_query, tokenized_urls),
-            "bm25_title": get_bm25_scores(tokenized_query, tokenized_titles),
-            "bm25_body": get_bm25_scores(tokenized_query, tokenized_bodies),
+            "embed_cosine_similarity": self.embedder.compute_similarities(query, docs),
+            "bm25_url": self.get_bm25(tokenized_query, tokenized_urls),
+            "bm25_title": self.get_bm25(tokenized_query, tokenized_titles),
+            "bm25_body": self.get_bm25(tokenized_query, tokenized_bodies),
             "title_length": self.get_length(tokenized_titles),
             "body_length": self.get_length(tokenized_bodies),
             "first_occurence_title": get_first_occurrence(
@@ -96,6 +100,13 @@ class FeatureExtractor:
             list(zip(*[feature_dict[name] for name in FEATURE_NAMES])),
             dtype=torch.float32,
         )
+
+    def get_bm25(self, query: list[str], tokenized_texts: list[list[str]]):
+        if all(len(tokenized_text) == 0 for tokenized_text in tokenized_texts):
+            return [0.0] * len(tokenized_texts)
+        bm25 = BM25Okapi(tokenized_texts)
+        scores = bm25.get_scores(query)
+        return scores.tolist()
 
 
     def get_tfidf_cosine(

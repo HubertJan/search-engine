@@ -106,7 +106,7 @@ def search(
     inverted_index = InvertedIndex(final_index_dir)
     index_size = 0  # Add measurement here
 
-    model_path = Path("ranking_model.pth")
+    model_path = Path("ranking_model_test.pth")
     embeddings_path = Path(f"{final_index_dir}/embeddings.bin")
     semantic_search_available = model_path.exists() and embeddings_path.exists()
 
@@ -171,7 +171,7 @@ def search(
 
                 with torch.no_grad():
                     scores = ranking_model(input_features)
-                    ranked_indices = torch.argsort(scores, descending=True)
+                    ranked_indices = torch.argsort(scores, descending=False)
 
                 result = [embed_result[i] for i in ranked_indices]
 

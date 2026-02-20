@@ -7,17 +7,86 @@ from datasets import (
 )
 import json
 import logging
+from multiprocessing import Pool
+import numpy as np
 import pandas as pd
 from pathlib import Path
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
+from search_engine.ltr.dataset_utils import FeatureEmbedder
 from search_engine.ltr import FeatureExtractor
-from search_engine_core import Document, InvertedIndex
+from search_engine_core import InvertedIndex
+from search_engine.embedder import Embedder, EmbeddingModel
 
 
 logger = logging.getLogger("DatasetProcessing")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+
+_worker_index = None
+_worker_fe = None
+_worker_map = None
+
+
+def _load_map(path: Path):
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _init_worker(inverted_index_path, doc_id_map_path, doc_embeddings_path, query_embeddings_path):
+    global _worker_index, _worker_fe, _worker_map
+
+    _worker_index = InvertedIndex(str(inverted_index_path))
+    _worker_fe = FeatureExtractor(
+        embedder=FeatureEmbedder(
+            doc_id_map_path=doc_id_map_path,
+            doc_embeddings_path=doc_embeddings_path,
+            query_embeddings_path=query_embeddings_path
+        )
+    )
+    _worker_map = _load_map(doc_id_map_path)
+
+
+def _process_query_group(args):
+    query, group_df, num_queries = args
+    global _worker_index, _worker_fe, _worker_map
+
+    if len(group_df) != num_queries:
+        return None
+
+    group_df = group_df.sort_values("rank")
+
+    try:
+        docs = [
+            _worker_index.get_document(_worker_map[doc_id])
+            for doc_id in group_df["doc_id"]
+        ]
+    except KeyError:
+        return None
+
+    return {
+        "features": _worker_fe.get_feature_tensor(query, docs).tolist(),
+        "labels": group_df["rank"].astype("float32").tolist(),
+    }
+
+
+def _build_query_embeddings(
+    query_df: pd.DataFrame,
+    out_path: Path,
+    embed_dim: int | None = None,
+    batch_size: int = 128,
+    embed_dtype: str = "float64",
+    embed_model: EmbeddingModel = EmbeddingModel.MINI_LM,
+):
+    embedder = Embedder(
+        embed_dim=embed_dim,
+        batch_size=batch_size,
+        embed_dtype=embed_dtype,
+        embed_model=embed_model
+    )
+    queries = list(query_df["query"])
+    embeddings = embedder.get_embeddings(queries)
+    np.save(out_path, embeddings)
 
 
 class DatasetBuilder():
@@ -26,54 +95,41 @@ class DatasetBuilder():
         query_data_path: Path,
         ranking_data_path: Path,
         inverted_index_path: Path,
-        doc_id_path: Path,
-        build_doc_id_map: bool = True,
+        doc_id_map_path: Path,
+        doc_embeddings_path: Path,
+        query_embeddings_path: Path,
     ) -> None:
-        self.inverted_index: InvertedIndex          = InvertedIndex(str(inverted_index_path))
-        self.feature_extractor: FeatureExtractor    = FeatureExtractor()
-        self.query_data_path: Path                  = query_data_path
-        self.ranking_data_path: Path                = ranking_data_path
-        self.doc_id_path: Path                      = doc_id_path
-        self.doc_id_map: dict[int, int]             = self._init_doc_id_map(build_doc_id_map)
+        self.inverted_index_path: Path    = inverted_index_path
+        self.query_data_path: Path        = query_data_path
+        self.ranking_data_path: Path      = ranking_data_path
+        self.doc_id_map: dict[int, int]   = _load_map(doc_id_map_path)
+        self.doc_id_map_path: Path        = doc_id_map_path
+        self.doc_embeddings_path: Path    = doc_embeddings_path
+        self.query_embeddings_path: Path  = query_embeddings_path
 
 
-    def _init_doc_id_map(self, build_doc_id_map):
-        if not build_doc_id_map:
-            with self.doc_id_path.open("r", encoding="utf-8") as f:
-                return json.load(f)
+    @staticmethod
+    def _load_query_embeddings(path: Path, dtype: str = "float64") -> dict[str, np.ndarray]:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return {
+            q: np.array(emb, dtype=dtype)
+            for q, emb in data.items()
+        }
 
-        doc_id_map = {}
-        for doc_idx in tqdm(
-            range(self.inverted_index.num_documents),
-            desc="Collecting Documents",
-        ):
-            doc = self.inverted_index.get_document(doc_idx)
-            doc_id_map[int(doc.id[1:])] = doc_idx
-
-        with open(self.doc_id_path, "w", encoding="utf-8") as f:
-            json.dump(doc_id_map, f, indent=4)
-
-        return doc_id_map
-
-
-    def get_document(self, doc_id: int) -> Document:
-        doc_idx = self.doc_id_map[doc_id]
-        return self.inverted_index.get_document(doc_idx)
-
-
-    def build_data_dict(self) -> DatasetDict:
+    def build_data_dict(self, num_proc: int = 16) -> DatasetDict:
         df_train, df_validation, df_test = self._build_split_dfs()
 
-        logger.info("Building train dataset...")
-        ds_train = self._build_dataset(df_train, 11)
-        logger.info("Building train dataset completed.")
-
         logger.info("Building validation dataset...")
-        ds_validation = self._build_dataset(df_validation, 11)
+        ds_validation = self._build_dataset(df_validation, 11, num_proc)
         logger.info("Building validation dataset completed.")
 
+        logger.info("Building train dataset...")
+        ds_train = self._build_dataset(df_train, 11, num_proc)
+        logger.info("Building train dataset completed.")
+
         logger.info("Building test dataset...")
-        ds_test = self._build_dataset(df_test, 100)
+        ds_test = self._build_dataset(df_test, 100, num_proc)
         logger.info("Building test dataset completed.")
 
         return DatasetDict({
@@ -91,11 +147,9 @@ class DatasetBuilder():
     ) -> pd.DataFrame:
         def select_ranks(group: pd.DataFrame) -> pd.DataFrame:
             top = group[group["rank"].between(1, 10)]
-            for low, high in ((81, 100), (11, 80)):
-                candidates = group[group["rank"].between(low, high)]
-                if not candidates.empty:
-                    extra = candidates.sample(n=1)
-                    return pd.concat([top, extra])
+            bottom = group[group["rank"].between(81, 100)]
+            if not bottom.empty:
+                return pd.concat([top, bottom.sample(n=1)])
             return top
 
         relevant = df_rankings[
@@ -139,13 +193,17 @@ class DatasetBuilder():
         logger.info("Generating test split completed.")
 
         logger.info("Generating validation/test split...")
-        test_queries, validation_queries = train_test_split(
+        validation_queries, test_queries = train_test_split(
             validation_test_queries,
-            test_size=validation_split,
+            test_size=test_split / (test_split + validation_split),
             random_state=random_state,
             shuffle=True
         )
         logger.info("Generating validation/test split completed.")
+
+        logger.info(f"Train Split - {len(train_queries)} queries")
+        logger.info(f"Validation Split - {len(validation_queries)} queries")
+        logger.info(f"Test Split - {len(test_queries)} queries")
 
         logger.info("Reading rankings file...")
         df_rankings = pd.read_csv(
@@ -155,7 +213,6 @@ class DatasetBuilder():
             names=["query_id", "dummy", "doc_id", "rank", "score", "algorithm"],
         )
         df_rankings = df_rankings.drop(columns=["dummy", "score", "algorithm"])
-        df_rankings["doc_id"] = df_rankings["doc_id"].str[1:].astype(int)
         logger.info("Reading rankings file completed.")
 
         logger.info("Merging queries and rankings for train split...")
@@ -173,26 +230,46 @@ class DatasetBuilder():
         return df_train, df_validation, df_test
 
 
-    def _build_dataset(self, split_df: pd.DataFrame, num_queries: int) -> Dataset:
-        grouped = []
-        for query, group in tqdm(
-            split_df.groupby("query", sort=False),
-            total=split_df["query"].nunique(),
-            desc="Collecting input features"
-        ):
-            if len(group) == num_queries:
-                group = group.sort_values("rank")
-                docs = [self.get_document(doc_id) for doc_id in group["doc_id"]]
-                grouped.append(
-                    {
-                        "features": self.feature_extractor.get_feature_tensor(query, docs),
-                        "labels": group["rank"].tolist(),
-                    }
+    def _build_dataset(
+        self,
+        split_df: pd.DataFrame,
+        num_queries: int,
+        num_proc: int = 1
+    ) -> Dataset:
+        grouped_items = list(split_df.groupby("query", sort=False))
+        worker_args = [
+            (query, group, num_queries)
+            for query, group in grouped_items
+        ]
+
+        logger.info(f"Found {len(grouped_items)} queries for the current split.")
+
+        with Pool(
+            processes=num_proc,
+            initializer=_init_worker,
+            initargs=(
+                self.inverted_index_path,
+                self.doc_id_map_path,
+                self.doc_embeddings_path,
+                self.query_embeddings_path
+            ),
+        ) as pool:
+            results = list(
+                tqdm(
+                    pool.imap(_process_query_group, worker_args, chunksize=8),
+                    total=len(worker_args),
+                    desc="Collecting input features"
                 )
+            )
+
+        grouped = [r for r in results if r is not None]
+        logger.info(f"Collected {len(grouped)} valid query groups.")
+
         features = Features({
             "features": Sequence(Sequence(Value("float32"))),
-            "labels": Sequence(Value("int64")),
+            "labels": Sequence(Value("float32")),
         })
+
         dataset = Dataset.from_list(grouped, features=features)
         dataset = dataset.with_format("torch")
         dataset = dataset.shuffle(seed=42)
@@ -202,10 +279,14 @@ class DatasetBuilder():
 
 if __name__ == "__main__":
     ds_builder = DatasetBuilder(
-        query_data_path=Path(__file__).parents[3] / "msmarco-data" / "queries.doctrain.tsv",
-        ranking_data_path=Path(__file__).parents[3] / "indexes" / "...",
+        query_data_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain-queries.tsv",
+        ranking_data_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain-top100.tsv",
         inverted_index_path=Path(__file__).parents[3] / "indexes" / "msmarco_index",
-        doc_id_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doc-ids.json"
+        doc_id_map_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doc-ids.json",
+        doc_embeddings_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco_full_embeddings.npy",
+        query_embeddings_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-query-embeddings.json",
     )
-    data_dict = ds_builder.build_data_dict()
+    data_dict = ds_builder.build_data_dict(num_proc=16)
     data_dict.save_to_disk(Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain")
+
+
