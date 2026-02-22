@@ -236,7 +236,6 @@ compile_commands.json
 Makefile
 _deps/
 Testing/
-clangd.in
 
 # C++ generated
 *.o
