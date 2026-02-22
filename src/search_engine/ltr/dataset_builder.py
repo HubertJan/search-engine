@@ -14,10 +14,8 @@ from pathlib import Path
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
-from search_engine.ltr.dataset_utils import FeatureEmbedder
-from search_engine.ltr import FeatureExtractor
+from search_engine.ltr import FeatureExtractor, FeatureEmbedder
 from search_engine_core import InvertedIndex
-from search_engine.embedder import Embedder, EmbeddingModel
 
 
 logger = logging.getLogger("DatasetProcessing")
@@ -68,25 +66,6 @@ def _process_query_group(args):
         "features": _worker_fe.get_feature_tensor(query, docs).tolist(),
         "labels": group_df["rank"].astype("float32").tolist(),
     }
-
-
-def _build_query_embeddings(
-    query_df: pd.DataFrame,
-    out_path: Path,
-    embed_dim: int | None = None,
-    batch_size: int = 128,
-    embed_dtype: str = "float64",
-    embed_model: EmbeddingModel = EmbeddingModel.MINI_LM,
-):
-    embedder = Embedder(
-        embed_dim=embed_dim,
-        batch_size=batch_size,
-        embed_dtype=embed_dtype,
-        embed_model=embed_model
-    )
-    queries = list(query_df["query"])
-    embeddings = embedder.get_embeddings(queries)
-    np.save(out_path, embeddings)
 
 
 class DatasetBuilder():
@@ -160,7 +139,6 @@ class DatasetBuilder():
             if not is_test_split
             else relevant
         )
-
         return (
             df_queries
             .merge(filtered, on="query_id", how="inner")
@@ -256,7 +234,7 @@ class DatasetBuilder():
         ) as pool:
             results = list(
                 tqdm(
-                    pool.imap(_process_query_group, worker_args, chunksize=8),
+                    pool.imap(_process_query_group, worker_args),
                     total=len(worker_args),
                     desc="Collecting input features"
                 )
@@ -288,5 +266,3 @@ if __name__ == "__main__":
     )
     data_dict = ds_builder.build_data_dict(num_proc=16)
     data_dict.save_to_disk(Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain")
-
-

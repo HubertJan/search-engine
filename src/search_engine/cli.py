@@ -10,7 +10,7 @@ from rich.table import Table
 
 from search_engine import search as search_engine
 from search_engine.embedder import Embedder
-from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
+from search_engine.ltr import DocumentFeatures, FeatureExtractor, LTRModel
 from search_engine.query_parser import collect_search_terms, parse_query
 from search_engine_core import InvertedIndex, Snippeter, build_tiered_index
 
@@ -115,7 +115,7 @@ def search(
         embedder = Embedder()
         embedder.load_embeddings_to_memory(index_path=final_index_dir)
         feature_extractor = FeatureExtractor()
-        ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
+        ranking_model = LTRModel(len(DocumentFeatures)).to(device)
         console.print(f"[yellow]Using device: {device}[/yellow]")
         ranking_model.load_state_dict(torch.load(model_path, map_location=device))
         ranking_model.eval()

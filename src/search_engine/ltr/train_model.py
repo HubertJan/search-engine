@@ -1,11 +1,16 @@
 import csv
-from typing import Callable
 from datasets import load_from_disk
 import logging
 import torch
 from torch.utils.data import TensorDataset, DataLoader
+from typing import Callable
 
-from search_engine.ltr import LTRModel, FEATURE_NAMES, listwise_loss, pairwise_margin_loss
+from search_engine.ltr import (
+    DocumentFeatures,
+    LTRModel,
+    listwise_loss,
+    pairwise_margin_loss
+)
 
 BATCH_SIZE = 1024
 LR_GRID = [5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6]
@@ -22,7 +27,7 @@ def train_model(
     device: torch.device,
     save_path: str | None = None,
 ):
-    model = LTRModel(len(FEATURE_NAMES)).to(device)
+    model = LTRModel(len(DocumentFeatures)).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
     history = []

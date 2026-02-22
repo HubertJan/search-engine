@@ -11,7 +11,7 @@ from search_engine.embedder import Embedder
 class FeatureEmbedder(Embedder):
     def __init__(
         self,
-        doc_id_map_path: Path,
+        docid_map_path: Path,
         doc_embeddings_path: Path,
         query_embeddings_path: Path,
         *args,
@@ -19,8 +19,10 @@ class FeatureEmbedder(Embedder):
     ):
         super().__init__(embed_dim=None, embed_model=None, *args, *kwargs)
         self.doc_embeddings: np.ndarray              = np.load(doc_embeddings_path)
-        self.query_embeddings: dict[str, np.ndarray] = self._load_query_embeddings(query_embeddings_path, self.dtype)
-        self.doc_id_map: dict[int, int]              = self._load_map(doc_id_map_path)
+        self.docid_map: dict[int, int]               = self._load_map(docid_map_path)
+        self.query_embeddings: dict[str, np.ndarray] = self._load_query_embeddings(
+            query_embeddings_path, self.dtype
+        )
 
     @staticmethod
     def _load_map(path: Path):
@@ -36,42 +38,56 @@ class FeatureEmbedder(Embedder):
             for q, emb in data.items()
         }
 
-    def compute_similarities(self, query: str, docs: list[Document]) -> np.ndarray:
-        doc_idxs = [self.doc_id_map[doc.id] for doc in docs]
+    def get_similarities(self, query: str, docs: list[Document]) -> np.ndarray:
+        docidxs = [self.docid_map[doc.id] for doc in docs]
 
-        text_embeddings = self.doc_embeddings[doc_idxs]
-        query_embedding = self.query_embeddings[query]
+        text_embeds = self.doc_embeddings[docidxs]
+        query_embeds = self.query_embeddings[query]
 
-        text_embeddings = text_embeddings / np.linalg.norm(text_embeddings, axis=1, keepdims=True)
-        query_embedding = query_embedding / np.linalg.norm(query_embedding)
+        text_embeds = text_embeds / np.linalg.norm(text_embeds, axis=1, keepdims=True)
+        query_embeds = query_embeds / np.linalg.norm(query_embeds)
 
-        return text_embeddings @ query_embedding
+        return text_embeds @ query_embeds
 
 
-def _build_doc_id_map(self, doc_id_map_path: Path, inverted_index_path: Path):
+def build_docid_map(inverted_index_path: Path, out_path: Path):
     inverted_index = InvertedIndex(str(inverted_index_path))
-    doc_id_map = {}
-    for doc_idx in tqdm(
+    docid_map = {}
+    for docidx in tqdm(
         range(inverted_index.num_documents),
         desc="Collecting Documents",
     ):
-        doc = inverted_index.get_document(doc_idx)
-        doc_id_map[doc.id] = doc_idx
+        doc = inverted_index.get_document(docidx)
+        docid_map[doc.id] = docidx
 
-    with open(doc_id_map_path, "w", encoding="utf-8") as f:
-        json.dump(doc_id_map, f, indent=4)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(docid_map, f, indent=4)
 
-    return doc_id_map
+    return docid_map
 
 
-def _build_query_embeddings(
+def build_doc_embeddings(
+    inverted_index_path: Path,
+    out_path: Path,
+    embedder: Embedder | None = None
+):
+    if embedder is None:
+        embedder = Embedder(embed_dim=None)
+
+    embedder.create_embeddings_for_index(
+        index_path=inverted_index_path,
+        out_path=out_path,
+        stream_to_binary=False
+    )
+
+
+def build_query_embeddings(
     query_df: pd.DataFrame,
     out_path: Path,
     embedder: Embedder | None = None,
-    embed_dtype: str = "float64",
 ) -> None:
     if embedder is None:
-        embedder = Embedder(embed_dim=None, embed_dtype=embed_dtype)
+        embedder = Embedder(embed_dim=None)
 
     queries = (
         query_df["query"]
@@ -82,7 +98,7 @@ def _build_query_embeddings(
     )
 
     embeddings = embedder.get_embeddings(queries)
-    embeddings = embeddings.astype(embed_dtype)
+    embeddings = embeddings.astype(embedder.dtype)
     result: dict[str, list[float]] = {
         query: emb.tolist()
         for query, emb in zip(queries, embeddings)
@@ -93,13 +109,35 @@ def _build_query_embeddings(
 
 
 if __name__ == "__main__":
-    df_queries = pd.read_csv(
-        Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain-queries.tsv",
+    build_docid_map(
+        inverted_index_path=Path(__file__).parents[3] /
+            "index" /
+            "msmarco_index",
+        out_path=Path(__file__).parents[3] /
+            "msmarco-data" /
+            "msmarco-docid-map.json"
+    )
+
+    query_df = pd.read_csv(
+        Path(__file__).parents[3] /
+            "msmarco-data" /
+            "msmarco-doctrain-queries.tsv",
         sep="\t",
         header=None,
         names=["query_id", "query"],
     )
-    _build_query_embeddings(
-        df_queries,
-        Path(__file__).parents[3] / "msmarco-data" / "msmarco-query-embeddings.json"
+    build_query_embeddings(
+        query_df=query_df,
+        out_path=Path(__file__).parents[3] /
+            "msmarco-data" /
+            "msmarco-query-embeddings.json"
+    )
+
+    build_doc_embeddings(
+        inverted_index_path=Path(__file__).parents[3] /
+            "index" /
+            "msmarco_index",
+        out_path=Path(__file__).parents[3] /
+            "msmarco-data" /
+            "msmarco-doc-embeddings_full.npy"
     )
