@@ -50,7 +50,7 @@ class FeatureEmbedder(Embedder):
         return text_embeds @ query_embeds
 
 
-def build_docid_map(inverted_index_path: Path, out_path: Path):
+def build_docid_map(inverted_index_path: Path, out_path: Path) -> None:
     inverted_index = InvertedIndex(str(inverted_index_path))
     docid_map = {}
     for docidx in tqdm(
@@ -63,14 +63,12 @@ def build_docid_map(inverted_index_path: Path, out_path: Path):
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(docid_map, f, indent=4)
 
-    return docid_map
-
 
 def build_doc_embeddings(
     inverted_index_path: Path,
     out_path: Path,
     embedder: Embedder | None = None
-):
+) -> None:
     if embedder is None:
         embedder = Embedder(embed_dim=None)
 

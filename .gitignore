@@ -217,6 +217,7 @@ msmarco-data
 /indexes
 /data
 ranking_model.pth
+*.html
 
 # Ignore shared folder
 shared_folder

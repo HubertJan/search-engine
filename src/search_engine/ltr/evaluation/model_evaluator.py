@@ -1,4 +1,4 @@
-from datasets import Dataset
+from datasets import Dataset, load_from_disk
 import logging
 import torch
 from torch.utils.data import DataLoader
@@ -17,7 +17,7 @@ class ModelEvaluator():
         self.test_split = test_split
 
 
-    def evaluate(self, relevance_threshold: int = 10, k: int = 10):
+    def evaluate(self, relevance_threshold: int = 10, k: int = 10) -> dict[str, float]:
         logger.info("Loading test split...")
         self.test_split.set_format(type="torch", columns=["features", "labels"])
         self.test_dataloader = DataLoader(self.test_split, shuffle=False)
@@ -35,52 +35,66 @@ class ModelEvaluator():
             mrr_score += self._mrr_at_k(ranked_indices, labels, relevance_threshold, k)
             ndcg_score += self._ndcg_at_k(ranked_indices, labels, k)
         
-
-        return {
+        result = {
             f"mrr@{k}": mrr_score / len(self.test_dataloader),
             f"ndcg@{k}": ndcg_score / len(self.test_dataloader),
         }
+        logger.info(
+            f"mrr@{k} {result[f"mrr@{k}"]:.5f} | "
+            f"ndcg@{k} {result[f"ndcg@{k}"]:.5f}"
+        )
+        return result
 
 
     def _mrr_at_k(
         self,
-        prediction: torch.Tensor,
-        label: torch.Tensor,
+        predictions: torch.Tensor,
+        labels: torch.Tensor,
         relevance_threshold: int,
         k: int,
-    ):
-        prediction = prediction.view(-1)
-        label = label.view(-1)
+    ) -> float:
+        predictions = predictions.view(-1)
+        labels = labels.view(-1)
 
-        k = min(k, label.size(0))
-        relevant_docs = set(label[:relevance_threshold].long().tolist())
+        k = min(k, labels.size(0))
+        relevant_docs = set(labels[:relevance_threshold].long().tolist())
 
-        for rank, doc_id in enumerate(prediction[:k], start=1):
+        for rank, doc_id in enumerate(predictions[:k], start=1):
             if doc_id.item() in relevant_docs:
                 return 1.0 / rank
 
         return 0.0
 
 
-    def _dcg_at_k(self, prediction: torch.Tensor, label: torch.Tensor, k: int):
-        prediction = prediction.view(-1)
-        label = label.view(-1)
+    def _dcg_at_k(
+        self,
+        predictions: torch.Tensor,
+        labels: torch.Tensor,
+        k: int
+    ) -> torch.Tensor:
+        predictions = predictions.view(-1)
+        labels = labels.view(-1)
 
-        N = label.size(0)
+        N = labels.size(0)
         k = min(k, N)
 
         relevance = torch.empty(N + 1, device=self.device, dtype=torch.float)
-        relevance[label.long()] = torch.arange(N, 0, -1, device=self.device).float()
-        rel_pred = relevance[prediction.long()][:k].float()
+        relevance[labels.long()] = torch.arange(N, 0, -1, device=self.device).float()
+        rel_pred = relevance[predictions.long()][:k].float()
 
         positions = torch.arange(1, k + 1, device=self.device).float()
         discounts = torch.log2(positions + 1)
 
         dcg = ((2 ** rel_pred - 1) / discounts).sum()
-        return dcg
+        return float(dcg)
 
 
-    def _ndcg_at_k(self, prediction: torch.Tensor, label: torch.Tensor, k: int):
+    def _ndcg_at_k(
+        self,
+        prediction: torch.Tensor,
+        label: torch.Tensor,
+        k: int
+    ) -> float:
         prediction = prediction.view(-1)
         label = label.view(-1)
 
@@ -94,10 +108,7 @@ class ModelEvaluator():
 
 
 if __name__ == "__main__":
-    from datasets import load_from_disk
     ranking_model = LTRModel(len(DocumentFeatures))
     ranking_model.load_state_dict(torch.load("ranking_model.pth", map_location=torch.device("cuda")))
     ds = load_from_disk("msmarco-data/msmarco-doctrain")["test"]
-
-    evaluator = ModelEvaluator(ranking_model, ds)
-    print(evaluator.evaluate())
+    ModelEvaluator(ranking_model, ds).evaluate()
