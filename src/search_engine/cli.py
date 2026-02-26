@@ -8,7 +8,7 @@ from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
 from search_engine.ltr import DocumentFeatures
-from search_engine.search_engine import SearchEngine, SearchResult
+from search_engine.search_engine import SearchEngine
 
 
 app = typer.Typer()

@@ -2,7 +2,6 @@ from enum import StrEnum
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import torch
-from rank_bm25 import BM25Okapi
 
 from search_engine.embedder import Embedder
 from search_engine_core import (
@@ -80,10 +79,10 @@ class FeatureExtractor:
         return self.embedder.get_similarities(self._tokenized_query, self._tokenized_texts)
 
     def _bm25_title(self) -> list[float]:
-        return self._get_bm25(self._tokenized_query, self._tokenized_titles)
+        return get_bm25_scores(self._tokenized_query, self._tokenized_titles)
 
     def _bm25_body(self) -> list[float]:
-        return self._get_bm25(self._tokenized_query, self._tokenized_bodies)
+        return get_bm25_scores(self._tokenized_query, self._tokenized_bodies)
 
     def _len_title(self) -> list[float]:
         return [len(t) for t in self._tokenized_titles]
@@ -116,14 +115,3 @@ class FeatureExtractor:
 
     def _bigram_coverage(self) -> list[float]:
         return get_bigram_coverage(self._tokenized_query, self._tokenized_texts)
-
-
-    @staticmethod
-    def _get_bm25(
-        tokenized_query: list[str], tokenized_texts: list[list[str]]
-    ) -> list[float]:
-        if all(len(tokenized_text) == 0 for tokenized_text in tokenized_texts):
-            return [0.0] * len(tokenized_texts)
-        bm25 = BM25Okapi(tokenized_texts)
-        scores = bm25.get_scores(tokenized_query)
-        return scores.tolist()
