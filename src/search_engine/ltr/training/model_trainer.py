@@ -7,7 +7,8 @@ import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
 from typing import Callable, Literal
 
-from search_engine.ltr import LTRModel, listwise_loss, pairwise_margin_loss
+from ..models.ltr_model import LTRModel
+from ..training.loss_functions import listwise_loss, pairwise_margin_loss
 
 logger = logging.getLogger("ModelTrainer")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

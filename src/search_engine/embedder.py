@@ -112,7 +112,7 @@ class Embedder:
     def create_embeddings_for_index(
         self,
         index_path: Path,
-        out_path: Path | None,
+        out_path: Path | None = None,
         stream_to_binary: bool = True
     ):
         def stream_documents(inverted_index: InvertedIndex):

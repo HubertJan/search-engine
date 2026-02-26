@@ -14,8 +14,9 @@ from pathlib import Path
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
-from search_engine.ltr import FeatureExtractor, FeatureEmbedder
 from search_engine_core import InvertedIndex
+
+from ..features.feature_extractor import FeatureExtractor, FeatureEmbedder
 
 
 logger = logging.getLogger("DatasetProcessing")

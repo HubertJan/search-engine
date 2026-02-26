@@ -4,7 +4,6 @@ from sklearn.metrics.pairwise import cosine_similarity
 import torch
 from rank_bm25 import BM25Okapi
 
-from search_engine.ltr.dataset_utils import FeatureEmbedder
 from search_engine.embedder import Embedder
 from search_engine_core import (
     Document,
@@ -16,6 +15,8 @@ from search_engine_core import (
     get_frac_matched_terms,
     get_num_matched_terms
 )
+
+from ..data.dataset_utils import FeatureEmbedder
 
 class DocumentFeatures(StrEnum):
     EMBED_COSINE = "embed_cosine",

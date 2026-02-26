@@ -4,7 +4,8 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from search_engine.ltr import LTRModel, DocumentFeatures
+from ..features.feature_extractor import DocumentFeatures
+from ..models.ltr_model import LTRModel
 
 logger = logging.getLogger("ModelEvaluation")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
