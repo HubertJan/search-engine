@@ -163,8 +163,8 @@ if __name__ == "__main__":
     # )
 
     trainer.train_model(
-        epochs=300,
-        learning_rate=5e-6,
-        loss_function=pairwise_margin_loss,
-        save_path=Path(__file__).parents[1] / "ranking_model_urls"
+        epochs=200,
+        learning_rate=5e-5,
+        loss_function=listwise_loss,
+        save_path=Path(__file__).parents[1] / "ranking_model_listwise"
     )

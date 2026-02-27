@@ -119,10 +119,10 @@ class SearchEngine():
             ]
             input_features = self.feature_extractor.get_feature_tensor(
                 query=text_query, docs=docs
-            ).to(self.device)
+            ).unsqueeze(0).to(self.device)
         
             with torch.no_grad():
-                scores = self.ranking_model(input_features).squeeze(-1)
+                scores = self.ranking_model(input_features).squeeze(0).squeeze(-1)
                 ranked_indices = torch.argsort(scores, descending=True)
                 doc_idxs = [doc_idxs[i] for i in ranked_indices]
         

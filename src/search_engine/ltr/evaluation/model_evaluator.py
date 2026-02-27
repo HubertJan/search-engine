@@ -109,8 +109,8 @@ class ModelEvaluator():
 
 
 if __name__ == "__main__":
-    model_path = Path(__file__).parents[1] / "ranking_model.pth"
+    model_path = Path(__file__).parents[1] / "ranking_model_listwise.pth"
     ranking_model = LTRModel(len(DocumentFeatures))
     ranking_model.load_state_dict(torch.load(model_path, map_location=torch.device("cuda")))
-    ds = load_from_disk("msmarco-data/msmarco-doctrain")["test"]
+    ds = load_from_disk("msmarco-data/msmarco-doctrain-with-urls")["test"]
     ModelEvaluator(ranking_model, ds).evaluate()

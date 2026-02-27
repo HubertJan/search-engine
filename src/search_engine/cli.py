@@ -14,7 +14,7 @@ from search_engine.search_engine import SearchEngine
 app = typer.Typer()
 console = Console()
 
-MODEL_PATH = Path("ranking_model_test_.pth")
+MODEL_PATH = Path(__file__).parent / "ltr" / "ranking_model.pth"
 
 
 @app.command()
