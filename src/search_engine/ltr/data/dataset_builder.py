@@ -109,7 +109,7 @@ class DatasetBuilder():
         logger.info("Building train dataset completed.")
 
         logger.info("Building test dataset...")
-        ds_test = self._build_dataset(df_test, 12, num_proc)
+        ds_test = self._build_dataset(df_test, 100, num_proc)
         logger.info("Building test dataset completed.")
 
         return DatasetDict({
@@ -158,6 +158,35 @@ class DatasetBuilder():
                 rows.append({"query_id": qid, "doc_id": doc_id, "label": 0})
             for doc_id in easy_negative:
                 rows.append({"query_id": qid, "doc_id": doc_id, "label": 0})
+
+        result_df = pd.DataFrame(rows)
+        return (
+            df_queries
+            .merge(result_df, on="query_id", how="inner")
+            .drop(columns=["query_id"])
+        )
+
+
+    @staticmethod
+    def _merge_query_rankings_test(
+        df_queries: pd.DataFrame,
+        df_rankings: pd.DataFrame,
+        df_qrels: pd.DataFrame,
+    ) -> pd.DataFrame:
+        qrels_map = df_qrels.groupby("query_id")["doc_id"].first().to_dict()
+
+        relevant = df_rankings[
+            df_rankings["query_id"].isin(df_queries["query_id"])
+        ]
+
+        rows = []
+        for qid, group in relevant.groupby("query_id"):
+            pos_doc_id = qrels_map.get(qid)
+
+            for _, row in group.iterrows():
+                doc_id = row["doc_id"]
+                label = 1 if doc_id == pos_doc_id else 0
+                rows.append({"query_id": qid, "doc_id": doc_id, "label": label})
 
         result_df = pd.DataFrame(rows)
         return (
@@ -233,7 +262,7 @@ class DatasetBuilder():
         logger.info("Merging queries and rankings for validation split completed.")
 
         logger.info("Merging queries and rankings for test split...")
-        df_test = self._merge_query_rankings(test_queries, df_rankings, df_qrels)
+        df_test = self._merge_query_rankings_test(test_queries, df_rankings, df_qrels)
         logger.info("Merging queries and rankings for test split completed.")
 
         return df_train, df_validation, df_test
@@ -297,4 +326,4 @@ if __name__ == "__main__":
         query_embeddings_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-query-embeddings.json",
     )
     data_dict = ds_builder.build_data_dict(num_proc=16)
-    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr")
+    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr-large-test")

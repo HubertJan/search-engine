@@ -62,7 +62,7 @@ class ConsoleWithInputBackspaceFixed(Console):
 app = typer.Typer()
 console = ConsoleWithInputBackspaceFixed()
 
-MODEL_PATH = Path(__file__).parent / "ltr" / "ranking_model.pth"
+MODEL_PATH = Path(__file__).parent / "ltr" / "ranking_model_pairwise_human.pth"
 
 
 @app.command()

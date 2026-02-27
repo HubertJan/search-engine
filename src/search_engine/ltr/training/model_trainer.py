@@ -7,6 +7,7 @@ import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
 from typing import Callable, Literal
 
+from search_engine.ltr.evaluation.model_evaluator import ModelEvaluator
 from search_engine.ltr.models.ltr_model import LTRModel
 from search_engine.ltr.training.loss_functions import listwise_loss, pairwise_margin_loss
 
@@ -14,7 +15,7 @@ logger = logging.getLogger("ModelTrainer")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 DEFAULT_LRS = [5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6, 2e-6, 1e-6]
-DEFAULT_LOSS_EPOCH_GRID = [(listwise_loss, 300), (pairwise_margin_loss, 100)]
+DEFAULT_LOSS_EPOCH_GRID = [(listwise_loss, 300), (pairwise_margin_loss, 50)]
 
 
 class ModelTrainer():
@@ -122,10 +123,15 @@ class ModelTrainer():
     def generate_hyperparameter_grid(
         self,
         csv_path: Path,
+        evaluation_csv_path: Path,
+        ranking_model_dir: Path,
         learning_rates: list[float] = DEFAULT_LRS,
         loss_epoch_grid: list[tuple[Callable, int]] = DEFAULT_LOSS_EPOCH_GRID
     ):
-        with open(csv_path, "w", newline="") as f:
+        ranking_model_dir.mkdir(parents=True, exist_ok=True)
+
+        with open(csv_path, "w", newline="") as f, \
+             open(evaluation_csv_path, "w", newline="") as eval_f:
             writer = csv.writer(f)
             writer.writerow([
                 "loss_function",
@@ -136,12 +142,27 @@ class ModelTrainer():
             ])
             f.flush()
 
+            eval_writer = csv.writer(eval_f)
+            eval_writer.writerow([
+                "loss_function",
+                "learning_rate",
+                "epochs",
+                "model_path",
+                "mrr@10",
+                "ndcg@10",
+            ])
+            eval_f.flush()
+
             for loss_fn, epochs in loss_epoch_grid:
                 for lr in learning_rates:
+                    model_name = f"{loss_fn.__name__}_lr{lr}_ep{epochs}"
+                    model_path = ranking_model_dir / f"{model_name}.pth"
+
                     train_log = self.train_model(
                         epochs=epochs,
                         learning_rate=lr,
                         loss_function=loss_fn,
+                        save_path=ranking_model_dir / model_name,
                     )
 
                     for epoch, train_loss, val_loss in train_log:
@@ -154,17 +175,44 @@ class ModelTrainer():
                         ])
                         f.flush()
 
+                    # Evaluate the trained model
+                    num_input_features = self.data_dict["train"][0]["features"].shape[1]
+                    model = self.model_type(num_input_features)
+                    model.load_state_dict(torch.load(model_path, map_location=self.device))
+                    evaluator = ModelEvaluator(model, self.data_dict["test"])
+                    metrics = evaluator.evaluate(k=10)
+
+                    eval_writer.writerow([
+                        loss_fn.__name__,
+                        lr,
+                        epochs,
+                        str(model_path),
+                        metrics["mrr@10"],
+                        metrics["ndcg@10"],
+                    ])
+                    eval_f.flush()
+
 
 if __name__ == "__main__":
-    trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain-ltr"))
+    experiments_dir = Path(__file__).parents[1] / "experiments"
+    trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain-ltr-large-test"))
 
-    # trainer.generate_hyperparameter_grid(
-    #     csv_path=Path(__file__).parents[1] / "experiments" / "hyperparameter_grid.csv"
+    trainer.generate_hyperparameter_grid(
+        csv_path=experiments_dir / "hyperparameter_grid.csv",
+        evaluation_csv_path=experiments_dir / "evaluation_results.csv",
+        ranking_model_dir=experiments_dir / "ranking_models",
+    )
+
+    # trainer.train_model(
+    #     epochs=200,
+    #     learning_rate=2e-5,
+    #     loss_function=listwise_loss,
+    #     save_path=Path(__file__).parents[1] / "ranking_model_listwise_200"
     # )
 
-    trainer.train_model(
-        epochs=100,
-        learning_rate=5e-5,
-        loss_function=pairwise_margin_loss,
-        save_path=Path(__file__).parents[1] / "ranking_model_pairwise"
-    )
+    # trainer.train_model(
+    #     epochs=10,
+    #     learning_rate=2e-5,
+    #     loss_function=pairwise_margin_loss,
+    #     save_path=Path(__file__).parents[1] / "ranking_model_pairwise_pairwise_10"
+    # )

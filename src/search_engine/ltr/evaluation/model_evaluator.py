@@ -32,7 +32,7 @@ class ModelEvaluator():
 
             with torch.no_grad():
                 scores = self.model(features)
-                ranked_indices = torch.argsort(scores, descending=False)
+                ranked_indices = torch.argsort(scores, descending=True)
 
             mrr_score += self._mrr_at_k(ranked_indices, labels, k)
             ndcg_score += self._ndcg_at_k(ranked_indices, labels, k)
@@ -99,12 +99,11 @@ class ModelEvaluator():
 
 
 if __name__ == "__main__":
-    model_path = Path("/sc/projects/sci-herbrich/chair/lora-bp/search_engine")
-    # model_path = Path(__file__).parents[1] / "ranking_model_pairwise_human.pth"
+    model_path = Path(__file__).parents[1] / "ranking_model_pairwise_pairwise_10.pth"
     ranking_model = LTRModel(len(DocumentFeatures))
     ranking_model.load_state_dict(torch.load(model_path, map_location=torch.device("cuda")))
 
-    ds_path = Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr"
+    ds_path = Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr-large-test"
     ds = load_from_disk(ds_path)["test"]
 
     ModelEvaluator(ranking_model, ds).evaluate()

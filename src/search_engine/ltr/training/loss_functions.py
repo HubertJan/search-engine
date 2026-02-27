@@ -8,16 +8,19 @@ def listwise_loss(scores, labels):
 
 
 def pairwise_margin_loss(scores, batch_labels, margin=1.0):
-    scores = scores.view(-1)
-    batch_labels = batch_labels.view(-1)
-    pos_idx, neg_idx = torch.where(batch_labels[:, None] < batch_labels[None, :])
+    total_loss = torch.tensor(0.0, device=scores.device)
+    num_queries = 0
 
-    if len(pos_idx) > 0:
-        pos_scores = scores[pos_idx]
-        neg_scores = scores[neg_idx]
-        target = torch.ones_like(pos_scores)
-        loss = F.margin_ranking_loss(pos_scores, neg_scores, target, margin=margin)
-    else:
-        loss = torch.tensor(0.0, device=scores.device)
+    for i in range(scores.size(0)):
+        s = scores[i]
+        l = batch_labels[i]
+        pos_idx, neg_idx = torch.where(l[:, None] > l[None, :])
 
-    return loss
+        if len(pos_idx) > 0:
+            pos_scores = s[pos_idx]
+            neg_scores = s[neg_idx]
+            target = torch.ones_like(pos_scores)
+            total_loss += F.margin_ranking_loss(pos_scores, neg_scores, target, margin=margin)
+            num_queries += 1
+
+    return total_loss / max(num_queries, 1)
