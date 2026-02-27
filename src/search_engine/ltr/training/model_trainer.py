@@ -197,11 +197,11 @@ if __name__ == "__main__":
     experiments_dir = Path(__file__).parents[1] / "experiments"
     trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain-ltr-large-test"))
 
-    trainer.generate_hyperparameter_grid(
-        csv_path=experiments_dir / "hyperparameter_grid.csv",
-        evaluation_csv_path=experiments_dir / "evaluation_results.csv",
-        ranking_model_dir=experiments_dir / "ranking_models",
-    )
+    # trainer.generate_hyperparameter_grid(
+    #     csv_path=experiments_dir / "hyperparameter_grid.csv",
+    #     evaluation_csv_path=experiments_dir / "evaluation_results.csv",
+    #     ranking_model_dir=experiments_dir / "ranking_models",
+    # )
 
     # trainer.train_model(
     #     epochs=200,
@@ -210,9 +210,21 @@ if __name__ == "__main__":
     #     save_path=Path(__file__).parents[1] / "ranking_model_listwise_200"
     # )
 
-    # trainer.train_model(
-    #     epochs=10,
-    #     learning_rate=2e-5,
-    #     loss_function=pairwise_margin_loss,
-    #     save_path=Path(__file__).parents[1] / "ranking_model_pairwise_pairwise_10"
-    # )
+    trainer.train_model(
+        epochs=50,
+        learning_rate=2e-5,
+        loss_function=pairwise_margin_loss,
+        save_path=Path(__file__).parents[1] / "ranking_model_pairwise_50"
+    )
+
+    
+    from search_engine.ltr.features.feature_extractor import DocumentFeatures
+
+    model_path = Path(__file__).parents[1] / "ranking_model_pairwise_pairwise_50.pth"
+    ranking_model = LTRModel(len(DocumentFeatures))
+    ranking_model.load_state_dict(torch.load(model_path, map_location=torch.device("cuda")))
+
+    ds_path = Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr-large-test"
+    ds = load_from_disk(ds_path)["test"]
+
+    ModelEvaluator(ranking_model, ds).evaluate()

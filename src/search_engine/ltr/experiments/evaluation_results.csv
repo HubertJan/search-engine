@@ -1,1 +1,14 @@
 loss_function,learning_rate,epochs,model_path,mrr@10,ndcg@10
+listwise_loss,0.0005,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr0.0005_ep300.pth,0.21908598034966756,0.2804881727292384
+listwise_loss,0.0002,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr0.0002_ep300.pth,0.22238343051241055,0.2835053947836065
+listwise_loss,0.0001,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr0.0001_ep300.pth,0.22601641232301206,0.2877130546733395
+listwise_loss,5e-05,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr5e-05_ep300.pth,0.2216368447547903,0.28273267054400597
+listwise_loss,2e-05,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr2e-05_ep300.pth,0.22662318692030517,0.2883458226443337
+listwise_loss,1e-05,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr1e-05_ep300.pth,0.21963701861322862,0.2810475654296346
+listwise_loss,5e-06,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr5e-06_ep300.pth,0.18092571833375873,0.2353783545028117
+listwise_loss,2e-06,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr2e-06_ep300.pth,0.16056971723352154,0.20776113334595167
+listwise_loss,1e-06,300,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/listwise_loss_lr1e-06_ep300.pth,0.13592105615973551,0.17590538846716283
+pairwise_margin_loss,0.0005,50,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/pairwise_margin_loss_lr0.0005_ep50.pth,0.2420192922318128,0.3045453871604136
+pairwise_margin_loss,0.0002,50,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/pairwise_margin_loss_lr0.0002_ep50.pth,0.24072483615355741,0.30415135831522633
+pairwise_margin_loss,0.0001,50,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/pairwise_margin_loss_lr0.0001_ep50.pth,0.2364081517118113,0.2999084240931866
+pairwise_margin_loss,5e-05,50,/sc/home/julian.berg/search-engine/src/search_engine/ltr/experiments/ranking_models/pairwise_margin_loss_lr5e-05_ep50.pth,0.22882602089933665,0.29187778027062455
