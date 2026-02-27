@@ -32,6 +32,7 @@ dependencies = [
 [project.scripts]
 search-engine = "search_engine.cli:app"
 tokenize-msmarco = "search_engine.scripts.tokenize_msmarco:main"
+index-analyzer = "search_engine.tools.cli:app"
 
 [build-system]
 requires = ["scikit-build-core>=0.10", "pybind11>=3.0.1"]
