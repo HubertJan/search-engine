@@ -9,7 +9,7 @@ from zennit.composites import EpsilonPlus
 from search_engine.ltr import LTRModel
 from search_engine.ltr.feature_extractor import FEATURE_NAMES
 from search_engine.ltr.model_evaluator import ModelEvaluator
-
+ 
 # %%
 
 model = LTRModel(14)
