@@ -5,4 +5,4 @@
 #SBATCH --output=se-ds-%j.log # %j is job id
 
 cd ~/search-engine
-uv run src/search_engine/ltr/dataset_processing.py
+uv run src/search_engine/ltr/data/dataset_builder.py

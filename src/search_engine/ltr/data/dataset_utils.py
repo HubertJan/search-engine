@@ -108,16 +108,16 @@ def build_query_embeddings(
 
 if __name__ == "__main__":
     build_docid_map(
-        inverted_index_path=Path(__file__).parents[3] /
+        inverted_index_path=Path(__file__).parents[4] /
             "index" /
             "msmarco_index",
-        out_path=Path(__file__).parents[3] /
+        out_path=Path(__file__).parents[4] /
             "msmarco-data" /
             "msmarco-docid-map.json"
     )
 
     query_df = pd.read_csv(
-        Path(__file__).parents[3] /
+        Path(__file__).parents[4] /
             "msmarco-data" /
             "msmarco-doctrain-queries.tsv",
         sep="\t",
@@ -126,16 +126,16 @@ if __name__ == "__main__":
     )
     build_query_embeddings(
         query_df=query_df,
-        out_path=Path(__file__).parents[3] /
+        out_path=Path(__file__).parents[4] /
             "msmarco-data" /
             "msmarco-query-embeddings.json"
     )
 
     build_doc_embeddings(
-        inverted_index_path=Path(__file__).parents[3] /
+        inverted_index_path=Path(__file__).parents[4] /
             "index" /
             "msmarco_index",
-        out_path=Path(__file__).parents[3] /
+        out_path=Path(__file__).parents[4] /
             "msmarco-data" /
             "msmarco-doc-embeddings_full.npy"
     )

@@ -1,11 +1,12 @@
 from datasets import Dataset, load_from_disk
 import logging
+from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from ..features.feature_extractor import DocumentFeatures
-from ..models.ltr_model import LTRModel
+from search_engine.ltr.features.feature_extractor import DocumentFeatures
+from search_engine.ltr.models.ltr_model import LTRModel
 
 logger = logging.getLogger("ModelEvaluation")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -24,14 +25,14 @@ class ModelEvaluator():
         self.test_dataloader = DataLoader(self.test_split, shuffle=False)
 
         self.model.eval()
-        ndcg_score = 0
-        for batch in tqdm(self.test_dataloader):
+        ndcg_score, mrr_score = 0.0, 0.0
+        for batch in tqdm(self.test_dataloader, desc="Evaluating"):
             features = batch["features"].to(self.device)
             labels = batch["labels"].to(self.device)
 
             with torch.no_grad():
                 scores = self.model(features)
-                ranked_indices = torch.argsort(scores, descending=False) + 1
+                ranked_indices = torch.argsort(scores, descending=True)
 
             mrr_score += self._mrr_at_k(ranked_indices, labels, relevance_threshold, k)
             ndcg_score += self._ndcg_at_k(ranked_indices, labels, k)
@@ -49,19 +50,19 @@ class ModelEvaluator():
 
     def _mrr_at_k(
         self,
-        predictions: torch.Tensor,
+        ranked_indices: torch.Tensor,
         labels: torch.Tensor,
         relevance_threshold: int,
         k: int,
     ) -> float:
-        predictions = predictions.view(-1)
+        ranked_indices = ranked_indices.view(-1)
         labels = labels.view(-1)
 
-        k = min(k, labels.size(0))
-        relevant_docs = set(labels[:relevance_threshold].long().tolist())
+        k = min(k, ranked_indices.size(0))
+        relevant_mask = labels <= relevance_threshold
 
-        for rank, doc_id in enumerate(predictions[:k], start=1):
-            if doc_id.item() in relevant_docs:
+        for rank, doc_idx in enumerate(ranked_indices[:k], start=1):
+            if relevant_mask[doc_idx]:
                 return 1.0 / rank
 
         return 0.0
@@ -69,47 +70,47 @@ class ModelEvaluator():
 
     def _dcg_at_k(
         self,
-        predictions: torch.Tensor,
+        ranked_indices: torch.Tensor,
         labels: torch.Tensor,
         k: int
     ) -> torch.Tensor:
-        predictions = predictions.view(-1)
+        ranked_indices = ranked_indices.view(-1)
         labels = labels.view(-1)
 
         N = labels.size(0)
         k = min(k, N)
 
-        relevance = torch.empty(N + 1, device=self.device, dtype=torch.float)
-        relevance[labels.long()] = torch.arange(N, 0, -1, device=self.device).float()
-        rel_pred = relevance[predictions.long()][:k].float()
+        true_ranks = labels[ranked_indices[:k]].float()
+        relevance = (N + 1) - true_ranks
 
         positions = torch.arange(1, k + 1, device=self.device).float()
         discounts = torch.log2(positions + 1)
 
-        dcg = ((2 ** rel_pred - 1) / discounts).sum()
-        return float(dcg)
+        dcg = ((2 ** relevance - 1) / discounts).sum()
+        return dcg
 
 
     def _ndcg_at_k(
         self,
-        prediction: torch.Tensor,
-        label: torch.Tensor,
+        ranked_indices: torch.Tensor,
+        labels: torch.Tensor,
         k: int
     ) -> float:
-        prediction = prediction.view(-1)
-        label = label.view(-1)
+        ranked_indices = ranked_indices.view(-1)
+        labels = labels.view(-1)
 
-        N = label.size(0)
-        k = min(k, N)
+        ideal_ranked_indices = torch.argsort(labels, descending=False)
+        dcg = self._dcg_at_k(ranked_indices, labels, k)
+        idcg = self._dcg_at_k(ideal_ranked_indices, labels, k)
 
-        dcg = self._dcg_at_k(prediction, label, k)
-        idcg = self._dcg_at_k(label, label, k)
-
+        if idcg == 0:
+            return 0.0
         return (dcg / idcg).item()
 
 
 if __name__ == "__main__":
+    model_path = Path(__file__).parents[1] / "ranking_model.pth"
     ranking_model = LTRModel(len(DocumentFeatures))
-    ranking_model.load_state_dict(torch.load("ranking_model.pth", map_location=torch.device("cuda")))
+    ranking_model.load_state_dict(torch.load(model_path, map_location=torch.device("cuda")))
     ds = load_from_disk("msmarco-data/msmarco-doctrain")["test"]
     ModelEvaluator(ranking_model, ds).evaluate()

@@ -3,7 +3,7 @@ import torch.nn.functional as F
 
 
 def listwise_loss(scores, labels):
-    labels_prob = F.softmax(labels, dim=1)
+    labels_prob = F.softmax(-labels, dim=1)
     pred_prob = F.log_softmax(scores, dim=1)
     return -(labels_prob * pred_prob).sum(dim=1).mean()
 

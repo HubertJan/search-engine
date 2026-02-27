@@ -21,7 +21,7 @@ class Embedder:
     def __init__(
         self,
         embed_dim: int | None = 64,
-        batch_size: int = 128,
+        batch_size: int = 1024,
         embed_dtype: str = "float64",
         embed_model: EmbeddingModel | None = EmbeddingModel.MINI_LM,
     ):
@@ -177,8 +177,7 @@ class Embedder:
 
 
 if __name__ == "__main__":
-    embedder = Embedder(embed_dim=None)
+    embedder = Embedder()
     embedder.create_embeddings_for_index(
-        index_path=Path(__file__).parents[2] / "indexes" / "msmarco_index",
-        out_path=Path(__file__).parents[2] / "msmarco_full_embeddings.bin"
+        index_path=Path(__file__).parents[2] / "indexes" / "msmarco_index"
     )

@@ -15,10 +15,11 @@ from search_engine_core import (
     get_num_matched_terms
 )
 
-from ..data.dataset_utils import FeatureEmbedder
+from search_engine.ltr.data.dataset_utils import FeatureEmbedder
 
 class DocumentFeatures(StrEnum):
     EMBED_COSINE = "embed_cosine",
+    BM25_URL = "bm25_url",
     BM25_TITLE = "bm25_title",
     BM25_BODY = "bm25_body",
     LEN_TITLE = "length_title",
@@ -30,6 +31,7 @@ class DocumentFeatures(StrEnum):
     FRAC_MATCHED_TERMS = "frac_matched_terms",
     EXACT_PHRASE_MATCH = "exact_phrase_match",
     BIGRAM_COVERAGE = "bigram_coverage",
+    URL_DEPTH = "url_depth",
 
 
 class FeatureExtractor:
@@ -43,6 +45,7 @@ class FeatureExtractor:
         self.doc_features = sorted(doc_features or list(DocumentFeatures))
         self._feature_fns = {
             DocumentFeatures.EMBED_COSINE: self._embed_cosine,
+            DocumentFeatures.BM25_URL: self._bm25_url,
             DocumentFeatures.BM25_TITLE: self._bm25_title,
             DocumentFeatures.BM25_BODY: self._bm25_body,
             DocumentFeatures.LEN_TITLE: self._len_title,
@@ -54,10 +57,15 @@ class FeatureExtractor:
             DocumentFeatures.FRAC_MATCHED_TERMS: self._frac_matched_terms,
             DocumentFeatures.EXACT_PHRASE_MATCH: self._exact_phrase_match,
             DocumentFeatures.BIGRAM_COVERAGE: self._bigram_coverage,
+            DocumentFeatures.URL_DEPTH: self._url_depth
         }
 
     def get_features(self, query: str, docs: list[Document]) -> dict[str, float]:
+        self._query = query
+        self._docs = docs
+        self._urls = [doc.url for doc in docs]
         self._tokenized_query = [t.stemmed for t in self.tokenizer.tokenize(query)]
+        self._tokenized_urls = [[t.stemmed for t in self.tokenizer.tokenize(doc.url)] for doc in docs]
         self._tokenized_titles = [[t.stemmed for t in doc.title_tokens] for doc in docs]
         self._tokenized_bodies = [[t.stemmed for t in doc.body_tokens] for doc in docs]
         self._tokenized_texts = [
@@ -65,7 +73,7 @@ class FeatureExtractor:
         ]
 
         return {
-            feat.values: self._feature_fns[feat]()
+            feat.value: self._feature_fns[feat]()
             for feat in self.doc_features
         }
 
@@ -76,13 +84,16 @@ class FeatureExtractor:
 
 
     def _embed_cosine(self) -> list[float]:
-        return self.embedder.get_similarities(self._tokenized_query, self._tokenized_texts)
+        return self.embedder.get_similarities(self._query, self._docs)
+
+    def _bm25_url(self) -> list[float]:
+        return get_bm25_scores(self._tokenized_query, self._tokenized_urls, k1=1.5, b=0.75)
 
     def _bm25_title(self) -> list[float]:
-        return get_bm25_scores(self._tokenized_query, self._tokenized_titles)
+        return get_bm25_scores(self._tokenized_query, self._tokenized_titles, k1=1.5, b=0.75)
 
     def _bm25_body(self) -> list[float]:
-        return get_bm25_scores(self._tokenized_query, self._tokenized_bodies)
+        return get_bm25_scores(self._tokenized_query, self._tokenized_bodies, k1=1.5, b=0.75)
 
     def _len_title(self) -> list[float]:
         return [len(t) for t in self._tokenized_titles]
@@ -115,3 +126,6 @@ class FeatureExtractor:
 
     def _bigram_coverage(self) -> list[float]:
         return get_bigram_coverage(self._tokenized_query, self._tokenized_texts)
+
+    def _url_depth(self) -> list[float]:
+        return [float(url.count("/")) for url in self._urls]

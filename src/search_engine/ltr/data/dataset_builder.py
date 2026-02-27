@@ -16,7 +16,7 @@ from tqdm import tqdm
 
 from search_engine_core import InvertedIndex
 
-from ..features.feature_extractor import FeatureExtractor, FeatureEmbedder
+from search_engine.ltr.features.feature_extractor import FeatureExtractor, FeatureEmbedder
 
 
 logger = logging.getLogger("DatasetProcessing")
@@ -32,18 +32,18 @@ def _load_map(path: Path):
         return json.load(f)
 
 
-def _init_worker(inverted_index_path, doc_id_map_path, doc_embeddings_path, query_embeddings_path):
+def _init_worker(inverted_index_path, docid_map_path, doc_embeddings_path, query_embeddings_path):
     global _worker_index, _worker_fe, _worker_map
 
     _worker_index = InvertedIndex(str(inverted_index_path))
     _worker_fe = FeatureExtractor(
         embedder=FeatureEmbedder(
-            doc_id_map_path=doc_id_map_path,
+            docid_map_path=docid_map_path,
             doc_embeddings_path=doc_embeddings_path,
             query_embeddings_path=query_embeddings_path
         )
     )
-    _worker_map = _load_map(doc_id_map_path)
+    _worker_map = _load_map(docid_map_path)
 
 
 def _process_query_group(args):
@@ -75,15 +75,15 @@ class DatasetBuilder():
         query_data_path: Path,
         ranking_data_path: Path,
         inverted_index_path: Path,
-        doc_id_map_path: Path,
+        docid_map_path: Path,
         doc_embeddings_path: Path,
         query_embeddings_path: Path,
     ) -> None:
         self.inverted_index_path: Path    = inverted_index_path
         self.query_data_path: Path        = query_data_path
         self.ranking_data_path: Path      = ranking_data_path
-        self.doc_id_map: dict[int, int]   = _load_map(doc_id_map_path)
-        self.doc_id_map_path: Path        = doc_id_map_path
+        self.doc_id_map: dict[int, int]   = _load_map(docid_map_path)
+        self.docid_map_path: Path        = docid_map_path
         self.doc_embeddings_path: Path    = doc_embeddings_path
         self.query_embeddings_path: Path  = query_embeddings_path
 
@@ -228,7 +228,7 @@ class DatasetBuilder():
             initializer=_init_worker,
             initargs=(
                 self.inverted_index_path,
-                self.doc_id_map_path,
+                self.docid_map_path,
                 self.doc_embeddings_path,
                 self.query_embeddings_path
             ),
@@ -258,12 +258,12 @@ class DatasetBuilder():
 
 if __name__ == "__main__":
     ds_builder = DatasetBuilder(
-        query_data_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain-queries.tsv",
-        ranking_data_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain-top100.tsv",
-        inverted_index_path=Path(__file__).parents[3] / "indexes" / "msmarco_index",
-        doc_id_map_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-doc-ids.json",
-        doc_embeddings_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco_full_embeddings.npy",
-        query_embeddings_path=Path(__file__).parents[3] / "msmarco-data" / "msmarco-query-embeddings.json",
+        query_data_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-queries.tsv",
+        ranking_data_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-top100.tsv",
+        inverted_index_path=Path(__file__).parents[4] / "indexes" / "msmarco_index",
+        docid_map_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doc-ids.json",
+        doc_embeddings_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco_full_embeddings.npy",
+        query_embeddings_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-query-embeddings.json",
     )
     data_dict = ds_builder.build_data_dict(num_proc=16)
-    data_dict.save_to_disk(Path(__file__).parents[3] / "msmarco-data" / "msmarco-doctrain")
+    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-with-urls")

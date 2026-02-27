@@ -11,7 +11,7 @@ if __name__ == "__main__":
     df = pd.read_csv(CSV_PATH)
 
     for loss_fn in LOSS_FUNCTIONS:
-        df_loss = df[df["loss_name"] == loss_fn]
+        df_loss = df[df["loss_function"] == loss_fn]
 
         fig = go.Figure()
 
@@ -81,4 +81,4 @@ if __name__ == "__main__":
             ),
         )
 
-        fig.write_html(OUT_DIR / f"{loss_fn}_loss_plot.html")
+        fig.write_html(OUT_DIR / f"{loss_fn}_plot.html")

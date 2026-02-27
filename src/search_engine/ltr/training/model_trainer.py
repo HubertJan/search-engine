@@ -7,8 +7,8 @@ import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
 from typing import Callable, Literal
 
-from ..models.ltr_model import LTRModel
-from ..training.loss_functions import listwise_loss, pairwise_margin_loss
+from search_engine.ltr.models.ltr_model import LTRModel
+from search_engine.ltr.training.loss_functions import listwise_loss, pairwise_margin_loss
 
 logger = logging.getLogger("ModelTrainer")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -25,10 +25,10 @@ class ModelTrainer():
         batch_size: int = 1024
     ):
         self.model_type: type[nn.Module] = model_type
+        self.batch_size: int             = batch_size
         self.data_dict: DatasetDict      = self._load_data_dict(dataset_path)
         self.train_loader: DataLoader    = self._get_dataloader("train")
         self.val_loader: DataLoader      = self._get_dataloader("validation")
-        self.batch_size: int             = batch_size
         self.device                      = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         logger.info(f"Using device: {self.device}")
 
@@ -71,7 +71,7 @@ class ModelTrainer():
         loss_function: Callable,
         save_path: str | None = None,
     ) -> list[tuple[int, float, float]]:
-        num_input_features = self.data_dict["train"][0].shape[1]
+        num_input_features = self.data_dict["train"][0]["features"].shape[1]
         model = self.model_type(num_input_features).to(self.device)
         optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
@@ -147,8 +147,8 @@ class ModelTrainer():
                     for epoch, train_loss, val_loss in train_log:
                         writer.writerow([
                             loss_fn.__name__,
-                            epoch,
                             lr,
+                            epoch,
                             train_loss,
                             val_loss,
                         ])
@@ -156,15 +156,15 @@ class ModelTrainer():
 
 
 if __name__ == "__main__":
-    trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain"))
+    trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain-with-urls"))
 
-    trainer.generate_hyperparameter_grid(
-        csv_path=Path(__file__).parents[1] / "experiments" / "hyperparameter_grid.csv"
-    )
+    # trainer.generate_hyperparameter_grid(
+    #     csv_path=Path(__file__).parents[1] / "experiments" / "hyperparameter_grid.csv"
+    # )
 
     trainer.train_model(
-        epochs=200,
-        learning_rate=2e-5,
-        loss_function=listwise_loss,
-        save_path=Path(__file__).parents[1] / "ranking_model.pth"
+        epochs=300,
+        learning_rate=5e-6,
+        loss_function=pairwise_margin_loss,
+        save_path=Path(__file__).parents[1] / "ranking_model_urls"
     )

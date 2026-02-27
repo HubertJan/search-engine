@@ -123,7 +123,7 @@ class SearchEngine():
         
             with torch.no_grad():
                 scores = self.ranking_model(input_features).squeeze(-1)
-                ranked_indices = torch.argsort(scores, descending=False)
+                ranked_indices = torch.argsort(scores, descending=True)
                 doc_idxs = [doc_idxs[i] for i in ranked_indices]
         
         result = [
