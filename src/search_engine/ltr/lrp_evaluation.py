@@ -7,21 +7,22 @@ from zennit.attribution import Gradient
 from zennit.composites import EpsilonPlus
 
 from search_engine.ltr import LTRModel
-from search_engine.ltr.feature_extractor import FEATURE_NAMES
-from search_engine.ltr.model_evaluator import ModelEvaluator
- 
+from search_engine.ltr.evaluation.model_evaluator import ModelEvaluator
+from search_engine.ltr.features.feature_extractor import DocumentFeatures
+
 # %%
 
 model = LTRModel(14)
 model.load_state_dict(
     torch.load(
-        "/sc/home/hubert.tomaszczak/search-engine/shared_folder/ranking_model.pth"
+        "/sc/home/hubert.tomaszczak/search-engine/shared_folder/ranking_model_listwise.pth"
     )
 )
+model = model.to("cuda")
 
 # %%
 
-print(FEATURE_NAMES)
+print(DocumentFeatures)
 
 # %%
 ds = load_from_disk(
@@ -51,10 +52,10 @@ print(output.shape)
 print(relevance.shape)
 
 # %%
-NUMBER_OF_SAMPLES = 10
-
+NUMBER_OF_SAMPLES = 20
+FEATURE_NAMES = sorted([str(f) for f in DocumentFeatures])
 # First 5 samples, average relevance across 100 results -> [5, 14]
-avg_relevance = relevance[:NUMBER_OF_SAMPLES].mean(dim=1).cpu().numpy()  # (5, 14)
+avg_relevance = relevance[:, 0:NUMBER_OF_SAMPLES].mean(dim=0).cpu().numpy()  # (5, 14)
 
 fig, ax = plt.subplots(figsize=(12, 4))
 im = ax.imshow(
@@ -77,7 +78,7 @@ plt.tight_layout()
 plt.show()
 
 # %%
-SAMPLE_INDEX = 9  # Which sample to visualise
+SAMPLE_INDEX = 1  # Which sample to visualise
 
 # One sample: relevance across 100 results -> (100, 14)
 sample_relevance = relevance[SAMPLE_INDEX].cpu().numpy()
