@@ -5,7 +5,7 @@ from pathlib import Path
 CSV_PATH = Path(__file__).parent / "hyperparameter_grid.csv"
 OUT_DIR = Path(__file__).parent
 LOSS_FUNCTIONS = ["listwise_loss", "pairwise_margin_loss"]
-LEARNING_RATES = [5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6]
+LEARNING_RATES = [5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6, 2e-6, 1e-6]
 
 if __name__ == "__main__":
     df = pd.read_csv(CSV_PATH)

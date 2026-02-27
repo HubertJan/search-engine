@@ -19,7 +19,7 @@ class ModelEvaluator():
         self.test_split = test_split
 
 
-    def evaluate(self, relevance_threshold: int = 10, k: int = 10) -> dict[str, float]:
+    def evaluate(self, k: int = 10) -> dict[str, float]:
         logger.info("Loading test split...")
         self.test_split.set_format(type="torch", columns=["features", "labels"])
         self.test_dataloader = DataLoader(self.test_split, shuffle=False)
@@ -32,9 +32,9 @@ class ModelEvaluator():
 
             with torch.no_grad():
                 scores = self.model(features)
-                ranked_indices = torch.argsort(scores, descending=True)
+                ranked_indices = torch.argsort(scores, descending=False)
 
-            mrr_score += self._mrr_at_k(ranked_indices, labels, relevance_threshold, k)
+            mrr_score += self._mrr_at_k(ranked_indices, labels, k)
             ndcg_score += self._ndcg_at_k(ranked_indices, labels, k)
         
         result = {
@@ -52,17 +52,14 @@ class ModelEvaluator():
         self,
         ranked_indices: torch.Tensor,
         labels: torch.Tensor,
-        relevance_threshold: int,
         k: int,
     ) -> float:
         ranked_indices = ranked_indices.view(-1)
         labels = labels.view(-1)
-
         k = min(k, ranked_indices.size(0))
-        relevant_mask = labels <= relevance_threshold
 
         for rank, doc_idx in enumerate(ranked_indices[:k], start=1):
-            if relevant_mask[doc_idx]:
+            if labels[doc_idx] == 1:
                 return 1.0 / rank
 
         return 0.0
@@ -76,18 +73,13 @@ class ModelEvaluator():
     ) -> torch.Tensor:
         ranked_indices = ranked_indices.view(-1)
         labels = labels.view(-1)
+        k = min(k, labels.size(0))
 
-        N = labels.size(0)
-        k = min(k, N)
-
-        true_ranks = labels[ranked_indices[:k]].float()
-        relevance = (N + 1) - true_ranks
-
+        relevance = labels[ranked_indices[:k]].float()
         positions = torch.arange(1, k + 1, device=self.device).float()
         discounts = torch.log2(positions + 1)
 
-        dcg = ((2 ** relevance - 1) / discounts).sum()
-        return dcg
+        return ((2 ** relevance - 1) / discounts).sum()
 
 
     def _ndcg_at_k(
@@ -99,18 +91,20 @@ class ModelEvaluator():
         ranked_indices = ranked_indices.view(-1)
         labels = labels.view(-1)
 
-        ideal_ranked_indices = torch.argsort(labels, descending=False)
+        ideal_ranked_indices = torch.argsort(labels, descending=True)
         dcg = self._dcg_at_k(ranked_indices, labels, k)
         idcg = self._dcg_at_k(ideal_ranked_indices, labels, k)
 
-        if idcg == 0:
-            return 0.0
-        return (dcg / idcg).item()
+        return 0.0 if idcg == 0 else (dcg / idcg).item()
 
 
 if __name__ == "__main__":
-    model_path = Path(__file__).parents[1] / "ranking_model_listwise.pth"
+    model_path = Path("/sc/projects/sci-herbrich/chair/lora-bp/search_engine")
+    # model_path = Path(__file__).parents[1] / "ranking_model_pairwise_human.pth"
     ranking_model = LTRModel(len(DocumentFeatures))
     ranking_model.load_state_dict(torch.load(model_path, map_location=torch.device("cuda")))
-    ds = load_from_disk("msmarco-data/msmarco-doctrain-with-urls")["test"]
+
+    ds_path = Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr"
+    ds = load_from_disk(ds_path)["test"]
+
     ModelEvaluator(ranking_model, ds).evaluate()

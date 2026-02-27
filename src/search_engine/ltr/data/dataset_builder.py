@@ -47,13 +47,11 @@ def _init_worker(inverted_index_path, docid_map_path, doc_embeddings_path, query
 
 
 def _process_query_group(args):
-    query, group_df, num_queries = args
+    query, group_df, num_docs = args
     global _worker_index, _worker_fe, _worker_map
 
-    if len(group_df) != num_queries:
+    if len(group_df) != num_docs:
         return None
-
-    group_df = group_df.sort_values("rank")
 
     try:
         docs = [
@@ -65,7 +63,7 @@ def _process_query_group(args):
 
     return {
         "features": _worker_fe.get_feature_tensor(query, docs).tolist(),
-        "labels": group_df["rank"].astype("float32").tolist(),
+        "labels": group_df["label"].astype("float32").tolist(),
     }
 
 
@@ -74,6 +72,7 @@ class DatasetBuilder():
         self,
         query_data_path: Path,
         ranking_data_path: Path,
+        qrels_data_path: Path,
         inverted_index_path: Path,
         docid_map_path: Path,
         doc_embeddings_path: Path,
@@ -82,8 +81,9 @@ class DatasetBuilder():
         self.inverted_index_path: Path    = inverted_index_path
         self.query_data_path: Path        = query_data_path
         self.ranking_data_path: Path      = ranking_data_path
+        self.qrels_data_path: Path        = qrels_data_path
         self.doc_id_map: dict[int, int]   = _load_map(docid_map_path)
-        self.docid_map_path: Path        = docid_map_path
+        self.docid_map_path: Path         = docid_map_path
         self.doc_embeddings_path: Path    = doc_embeddings_path
         self.query_embeddings_path: Path  = query_embeddings_path
 
@@ -101,15 +101,15 @@ class DatasetBuilder():
         df_train, df_validation, df_test = self._build_split_dfs()
 
         logger.info("Building validation dataset...")
-        ds_validation = self._build_dataset(df_validation, 11, num_proc)
+        ds_validation = self._build_dataset(df_validation, 12, num_proc)
         logger.info("Building validation dataset completed.")
 
         logger.info("Building train dataset...")
-        ds_train = self._build_dataset(df_train, 11, num_proc)
+        ds_train = self._build_dataset(df_train, 12, num_proc)
         logger.info("Building train dataset completed.")
 
         logger.info("Building test dataset...")
-        ds_test = self._build_dataset(df_test, 100, num_proc)
+        ds_test = self._build_dataset(df_test, 12, num_proc)
         logger.info("Building test dataset completed.")
 
         return DatasetDict({
@@ -123,27 +123,47 @@ class DatasetBuilder():
     def _merge_query_rankings(
         df_queries: pd.DataFrame,
         df_rankings: pd.DataFrame,
-        is_test_split: bool
+        df_qrels: pd.DataFrame,
     ) -> pd.DataFrame:
-        def select_ranks(group: pd.DataFrame) -> pd.DataFrame:
-            top = group[group["rank"].between(1, 10)]
-            bottom = group[group["rank"].between(81, 100)]
-            if not bottom.empty:
-                return pd.concat([top, bottom.sample(n=1)])
-            return top
+        qrels_map = df_qrels.groupby("query_id")["doc_id"].first().to_dict()
 
         relevant = df_rankings[
             df_rankings["query_id"].isin(df_queries["query_id"])
         ]
-        filtered = (
-            relevant.groupby("query_id", group_keys=False).apply(select_ranks)
-            if not is_test_split
-            else relevant
-        )
+
+        rows = []
+        for qid, group in relevant.groupby("query_id"):
+            if qid not in qrels_map:
+                continue
+
+            pos_doc_id = qrels_map[qid]
+
+            top_candidates = group[group["rank"].between(1, 10)]
+            if pos_doc_id in top_candidates["doc_id"].values:
+                top_candidates = group[group["rank"].between(1, 11)]
+
+            hard_negatives = top_candidates[top_candidates["doc_id"] != pos_doc_id]["doc_id"].tolist()
+
+            easy_negative_pool = group[group["rank"].between(81, 100)]
+            easy_negative_pool = easy_negative_pool[easy_negative_pool["doc_id"] != pos_doc_id]
+
+            if len(hard_negatives) < 10 or len(easy_negative_pool) < 1:
+                continue
+
+            hard_negatives = hard_negatives[:10]
+            easy_negative = easy_negative_pool.sample(n=1)["doc_id"].tolist()
+
+            rows.append({"query_id": qid, "doc_id": pos_doc_id, "label": 1})
+            for doc_id in hard_negatives:
+                rows.append({"query_id": qid, "doc_id": doc_id, "label": 0})
+            for doc_id in easy_negative:
+                rows.append({"query_id": qid, "doc_id": doc_id, "label": 0})
+
+        result_df = pd.DataFrame(rows)
         return (
             df_queries
-            .merge(filtered, on="query_id", how="inner")
-            .drop(columns=["query_id",])
+            .merge(result_df, on="query_id", how="inner")
+            .drop(columns=["query_id"])
         )
 
 
@@ -194,16 +214,26 @@ class DatasetBuilder():
         df_rankings = df_rankings.drop(columns=["dummy", "score", "algorithm"])
         logger.info("Reading rankings file completed.")
 
+        logger.info("Reading qrels file...")
+        df_qrels = pd.read_csv(
+            self.qrels_data_path,
+            sep=r"\s+",
+            header=None,
+            names=["query_id", "dummy", "doc_id", "relevance"],
+        )
+        df_qrels = df_qrels.drop(columns=["dummy", "relevance"])
+        logger.info("Reading qrels file completed.")
+
         logger.info("Merging queries and rankings for train split...")
-        df_train = self._merge_query_rankings(train_queries, df_rankings, False)
+        df_train = self._merge_query_rankings(train_queries, df_rankings, df_qrels)
         logger.info("Merging queries and rankings for train split completed.")
 
         logger.info("Merging queries and rankings for validation split...")
-        df_validation = self._merge_query_rankings(validation_queries, df_rankings, False)
+        df_validation = self._merge_query_rankings(validation_queries, df_rankings, df_qrels)
         logger.info("Merging queries and rankings for validation split completed.")
 
         logger.info("Merging queries and rankings for test split...")
-        df_test = self._merge_query_rankings(test_queries, df_rankings, True)
+        df_test = self._merge_query_rankings(test_queries, df_rankings, df_qrels)
         logger.info("Merging queries and rankings for test split completed.")
 
         return df_train, df_validation, df_test
@@ -212,12 +242,12 @@ class DatasetBuilder():
     def _build_dataset(
         self,
         split_df: pd.DataFrame,
-        num_queries: int,
+        num_docs: int,
         num_proc: int = 1
     ) -> Dataset:
         grouped_items = list(split_df.groupby("query", sort=False))
         worker_args = [
-            (query, group, num_queries)
+            (query, group, num_docs)
             for query, group in grouped_items
         ]
 
@@ -260,10 +290,11 @@ if __name__ == "__main__":
     ds_builder = DatasetBuilder(
         query_data_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-queries.tsv",
         ranking_data_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-top100.tsv",
+        qrels_data_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-qrels.tsv",
         inverted_index_path=Path(__file__).parents[4] / "indexes" / "msmarco_index",
         docid_map_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-doc-ids.json",
         doc_embeddings_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco_full_embeddings.npy",
         query_embeddings_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-query-embeddings.json",
     )
     data_dict = ds_builder.build_data_dict(num_proc=16)
-    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-with-urls")
+    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr")

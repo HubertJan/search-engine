@@ -13,7 +13,7 @@ from search_engine.ltr.training.loss_functions import listwise_loss, pairwise_ma
 logger = logging.getLogger("ModelTrainer")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
-DEFAULT_LRS = [5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6]
+DEFAULT_LRS = [5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6, 2e-6, 1e-6]
 DEFAULT_LOSS_EPOCH_GRID = [(listwise_loss, 300), (pairwise_margin_loss, 100)]
 
 
@@ -156,15 +156,15 @@ class ModelTrainer():
 
 
 if __name__ == "__main__":
-    trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain-with-urls"))
+    trainer = ModelTrainer(LTRModel, Path("msmarco-data/msmarco-doctrain-ltr"))
 
     # trainer.generate_hyperparameter_grid(
     #     csv_path=Path(__file__).parents[1] / "experiments" / "hyperparameter_grid.csv"
     # )
 
     trainer.train_model(
-        epochs=200,
+        epochs=100,
         learning_rate=5e-5,
-        loss_function=listwise_loss,
-        save_path=Path(__file__).parents[1] / "ranking_model_listwise"
+        loss_function=pairwise_margin_loss,
+        save_path=Path(__file__).parents[1] / "ranking_model_pairwise"
     )
