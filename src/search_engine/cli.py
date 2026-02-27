@@ -1,6 +1,6 @@
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TextIO
 
 import typer
 from rich.console import Console
@@ -10,9 +10,57 @@ from rich.table import Table
 from search_engine.ltr import DocumentFeatures
 from search_engine.search_engine import SearchEngine
 
+try:
+    import readline  # noqa: F401 — ensures readline is active
+except ImportError:
+    pass
+import re
+from getpass import getpass
+
+from rich.text import TextType
+
+# Matches any ANSI/VT escape sequence
+_ANSI_ESCAPE_RE = re.compile(r"(\x1b\[[0-9;]*[mGKHF]|\x1b\][^\x07]*\x07|\x1b.)")
+
+
+def _wrap_ansi_for_readline(s: str) -> str:
+    """Wrap ANSI escape sequences with readline non-printing markers."""
+
+    def replacer(m):
+        return f"\x01{m.group(0)}\x02"
+
+    return _ANSI_ESCAPE_RE.sub(replacer, s)
+
+
+class ConsoleWithInputBackspaceFixed(Console):
+    def input(
+        self,
+        prompt: TextType = "",
+        *,
+        markup: bool = True,
+        emoji: bool = True,
+        password: bool = False,
+        stream: Optional[TextIO] = None,
+    ) -> str:
+        prompt_str = ""
+        if prompt:
+            with self.capture() as capture:
+                self.print(prompt, markup=markup, emoji=emoji, end="")
+            # Wrap escape sequences so readline counts width correctly
+            prompt_str = _wrap_ansi_for_readline(capture.get())
+        if self.legacy_windows:
+            self.file.write(capture.get())  # write raw ANSI on windows, no readline
+            prompt_str = ""
+        if password:
+            return getpass(prompt_str, stream=stream)
+        if stream:
+            self.file.write(prompt_str)
+            return stream.readline()
+        return input(prompt_str)
+
 
 app = typer.Typer()
-console = Console()
+console = ConsoleWithInputBackspaceFixed()
 
 MODEL_PATH = Path(__file__).parent / "ltr" / "ranking_model.pth"
 
@@ -119,15 +167,22 @@ def search(
                 "[yellow]Warning: embeddings.bin not found, semantic search not available[/yellow]"
             )
 
-    console.print(f"[green]Total documents: {engine.inverted_index.num_documents}[/green]")
+    console.print(
+        f"[green]Total documents: {engine.inverted_index.num_documents}[/green]"
+    )
     console.print()
 
     while True:
-        text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
+        text_query = Prompt.ask(
+            "[bold cyan]Enter your search query[/bold cyan]",
+            console=console,
+        )
 
         try:
             start = time.perf_counter()
-            results = engine.search(text_query, use_ranking_model=semantic_search_available)
+            results = engine.search(
+                text_query, use_ranking_model=semantic_search_available
+            )
             end = time.perf_counter()
         except Exception as e:
             console.print(f"[red]Error: {e}[/red]")
