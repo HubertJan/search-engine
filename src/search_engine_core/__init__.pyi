@@ -93,20 +93,28 @@ class Snippeter:
     def get_highlighted_snippet(self, input: str, input_tokens: list[StemmedToken]) -> str: ...
 
 def get_bm25_scores(
-    tokenized_query: list[str], tokenized_texts: list[list[str]]
+    tokenized_query: list[str],
+    tokenized_texts: list[list[str]],
+    k1: float = 1.5,
+    b: float = 0.75
 ) -> list[float]: ...
+
 def get_num_matched_terms(
     tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[int]: ...
+
 def get_frac_matched_terms(
     tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[float]: ...
+
 def get_first_occurrence(
     tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[float]: ...
+
 def get_exact_phrase_match(
     tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[int]: ...
+
 def get_bigram_coverage(
     tokenized_query: list[str], tokenized_texts: list[list[str]]
 ) -> list[int]: ...

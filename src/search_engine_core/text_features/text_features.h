@@ -6,7 +6,10 @@
 using namespace std;
 
 vector<double> get_bm25_scores(
-    const vector<string> &tokenized_query, const vector<vector<string>> &tokenized_texts
+    const vector<string> &tokenized_query,
+    const vector<vector<string>> &tokenized_texts,
+    double k1 = 1.5,
+    double b = 0.75
 );
 
 vector<int> get_num_matched_terms(

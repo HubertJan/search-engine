@@ -9,13 +9,58 @@
 using namespace std;
 
 vector<double> get_bm25_scores(
-    const vector<string> &tokenized_query, const vector<vector<string>> &tokenized_texts
+    const vector<string> &query,
+    const vector<vector<string>> &documents,
+    double k1,
+    double b
 ) {
-    BM25Stats stats(tokenized_texts);
+    int num_docs = documents.size();
+    vector<double> scores(num_docs, 0.0);
 
-    vector<double> scores(tokenized_texts.size());
-    for (int i = 0; i < tokenized_texts.size(); ++i) {
-        scores[i] = compute_bm25_score(i, stats, &tokenized_query);
+    if (query.empty() || num_docs == 0)
+        return scores;
+
+    unordered_set<string> query_set(query.begin(), query.end());
+
+    vector<int> doc_lens(num_docs);
+    long long total_length = 0;
+    unordered_map<string, int> df;
+
+    for (int i = 0; i < num_docs; ++i) {
+        const auto &doc = documents[i];
+        doc_lens[i] = doc.size();
+        total_length += doc_lens[i];
+
+        unordered_set<string> seen;
+        for (const auto &term : doc) {
+            if (query_set.count(term) && !seen.count(term)) {
+                df[term]++;
+                seen.insert(term);
+            }
+        }
+    }
+
+    double avg_dl = total_length > 0 ? static_cast<double>(total_length) / num_docs : 0.0;
+
+    for (int i = 0; i < num_docs; ++i) {
+        const auto &doc = documents[i];
+
+        unordered_map<string, int> tf;
+        for (const auto &term : doc) {
+            if (query_set.count(term))
+                tf[term]++;
+        }
+
+        double score = 0.0;
+        for (const auto &entry : tf) {
+            auto df_it = df.find(entry.first);
+            if (df_it == df.end())
+                continue;
+            score += bm25_term_score(
+                entry.second, df_it->second, doc_lens[i], num_docs, avg_dl, k1, b
+            );
+        }
+        scores[i] = score;
     }
 
     return scores;

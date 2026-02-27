@@ -76,7 +76,7 @@ class Embedder:
         if self.embed_dim:
             return embedding[0, : self.embed_dim]
         return embedding[0]
-            
+
 
     def get_embeddings(self, texts: list[str]) -> np.ndarray:
         assert getattr(self, "model", None) is not None, (
@@ -109,7 +109,12 @@ class Embedder:
         ).copy()
 
 
-    def create_embeddings_for_index(self, index_path: Path, out_path: Path | None):
+    def create_embeddings_for_index(
+        self,
+        index_path: Path,
+        out_path: Path | None = None,
+        stream_to_binary: bool = True
+    ):
         def stream_documents(inverted_index: InvertedIndex):
             for doc_idx in range(inverted_index.num_documents):
                 doc = inverted_index.get_document(doc_idx)
@@ -125,24 +130,42 @@ class Embedder:
             if batch:
                 yield batch
 
-        embeddings_path = out_path or os.path.join(index_path, "embeddings.bin")
+        inverted_index = InvertedIndex(str(index_path))
 
-        if os.path.exists(embeddings_path):
-            os.remove(embeddings_path)
+        if stream_to_binary:
+            embeddings_path = out_path or os.path.join(index_path, "embeddings.bin")
 
-        with open(embeddings_path, "wb") as f:
-            inverted_index = InvertedIndex(str(index_path))
+            if os.path.exists(embeddings_path):
+                os.remove(embeddings_path)
+
+            with open(embeddings_path, "wb") as f:
+                for texts in tqdm(
+                    batch_iter(stream_documents(inverted_index)),
+                    total=math.ceil(inverted_index.num_documents / self.batch_size),
+                    desc="Building Embeddings"
+                ):
+                    emb = self.get_embeddings(texts)
+                    emb = np.ascontiguousarray(emb, dtype=self.dtype)
+                    emb.tofile(f)
+
+        else:
+            embeddings_path = out_path or os.path.join(index_path, "embeddings.npy")
+
+            all_embeddings = []
             for texts in tqdm(
                 batch_iter(stream_documents(inverted_index)),
                 total=math.ceil(inverted_index.num_documents / self.batch_size),
                 desc="Building Embeddings"
             ):
                 emb = self.get_embeddings(texts)
-                emb = np.ascontiguousarray(emb, dtype=self.dtype)
-                emb.tofile(f)
+                emb = np.asarray(emb, dtype=self.dtype)
+                all_embeddings.append(emb)
+
+            all_embeddings = np.vstack(all_embeddings)
+            np.save(embeddings_path, all_embeddings)
 
 
-    def compute_similarities(self, query: str, docs: list[Document]) -> np.ndarray:
+    def get_similarities(self, query: str, docs: list[Document]) -> np.ndarray:
         texts = [f"{doc.title}\n\n{doc.body}" for doc in docs]
         text_embeddings = self.get_embeddings(texts)
         query_embedding = self.get_embedding(query)

@@ -38,7 +38,9 @@ Snippeter::Snippeter(
     }
 }
 
-string Snippeter::get_highlighted_snippet(const string &input, const vector<StemmedToken> &input_tokens) {
+string Snippeter::get_highlighted_snippet(
+    const string &input, const vector<StemmedToken> &input_tokens
+) {
     auto [snippet, tokens] = get_snippet(input, input_tokens);
     if (tokens.empty())
         return snippet;

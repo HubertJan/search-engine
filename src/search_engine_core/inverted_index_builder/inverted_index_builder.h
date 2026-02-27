@@ -117,9 +117,7 @@ TierSplit determine_tier_splits(
 );
 
 void merge_all_documents(
-    const vector<string> &partial_index_dirs,
-    const string &index_dir,
-    bool verbose
+    const vector<string> &partial_index_dirs, const string &index_dir, bool verbose
 );
 
 void merge_tier_postings(

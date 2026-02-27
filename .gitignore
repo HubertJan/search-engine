@@ -217,6 +217,7 @@ msmarco-data
 /indexes
 /data
 ranking_model.pth
+*.html
 
 # Ignore shared folder
 shared_folder
@@ -236,7 +237,6 @@ compile_commands.json
 Makefile
 _deps/
 Testing/
-clangd.in
 
 # C++ generated
 *.o

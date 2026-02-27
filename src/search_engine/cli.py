@@ -2,22 +2,20 @@ import time
 from pathlib import Path
 from typing import Optional
 
-import torch
 import typer
 from rich.console import Console
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
-from search_engine import search as search_engine
-from search_engine.embedder import Embedder
-from search_engine.ltr import FEATURE_NAMES, FeatureExtractor, LTRModel
-from search_engine.query_parser import collect_search_terms, parse_query
-from search_engine_core import InvertedIndex, Snippeter, build_tiered_index
+from search_engine.ltr import DocumentFeatures
+from search_engine.search_engine import SearchEngine
 
-BOOLEAN_EXPR = ["AND", "OR", "NOT", '"', "&", "(", ")"]
 
 app = typer.Typer()
 console = Console()
+
+MODEL_PATH = Path("ranking_model_test_.pth")
+
 
 @app.command()
 def search(
@@ -44,26 +42,28 @@ def search(
 
     index_path_obj = Path(index_path_str).expanduser()
 
-    # Check if path exists
     if not index_path_obj.exists():
         console.print(f"[red]Error: Path {index_path_obj} does not exist[/red]")
         raise typer.Exit(1)
 
+    engine = SearchEngine(
+        pre_ranking_results=embed_results,
+        embed_dim=embed_dim,
+        doc_features=DocumentFeatures,
+    )
+
     # Handle text file vs index directory
     if index_path_obj.is_file():
         console.print("[yellow]Text file detected. Building index...[/yellow]")
-        default_output_dir = str(f"indexes/{index_path_obj.stem}_index")
         output_dir = Prompt.ask(
             "[bold cyan]Enter output directory for the index[/bold cyan]",
-            default=default_output_dir,
+            default=f"indexes/{index_path_obj.stem}_index",
         )
         output_path = Path(output_dir).expanduser()
 
-        # Ask about percentiles for tiering
         use_tiers = Confirm.ask(
             "[bold cyan]Create multiple tiers for the index?[/bold cyan]", default=False
         )
-
         percentiles = []
         if use_tiers:
             percentiles_str = Prompt.ask(
@@ -74,24 +74,20 @@ def search(
                 float(p.strip()) for p in percentiles_str.split(",") if p.strip()
             ]
 
-        # Build the index
         console.print("[yellow]Building index...[/yellow]")
-        result = build_tiered_index(
-            filename=str(index_path_obj),
-            index_dir=str(output_path),
-            percentiles=percentiles,
-            verbose=True,
+        build_result = engine.build_index(
+            tsv_path=index_path_obj,
+            out_path=output_path,
+            tier_percentiles=percentiles,
         )
-        embedder = Embedder()
-        embedder.create_embeddings_for_index(Path(result.index_path))
-
         console.print(
-            f"[green]Index built successfully with {len(result.tier_doc_counts)} tier(s)[/green]"
+            f"[green]Index built successfully with {len(build_result.tier_doc_counts)} tier(s)[/green]"
         )
-        final_index_dir = str(output_path)
+        final_index_dir = output_path
     else:
-        final_index_dir = str(index_path_obj)
-    if not Path(final_index_dir).exists():
+        final_index_dir = index_path_obj
+
+    if not final_index_dir.exists():
         console.print(
             f"[red]Error: Index directory {final_index_dir} does not exist[/red]"
         )
@@ -101,99 +97,48 @@ def search(
         num_results = IntPrompt.ask(
             "[bold cyan]Number of results to display[/bold cyan]", default=5
         )
+    engine.num_results = num_results
 
     console.print(f"[yellow]Loading index from {final_index_dir}...[/yellow]")
-    inverted_index = InvertedIndex(final_index_dir)
-    index_size = 0  # Add measurement here
+    engine.load_index(final_index_dir)
 
-    model_path = Path("ranking_model_test.pth")
-    embeddings_path = Path(f"{final_index_dir}/embeddings.bin")
-    semantic_search_available = model_path.exists() and embeddings_path.exists()
+    embeddings_path = final_index_dir / "embeddings.bin"
+    semantic_search_available = MODEL_PATH.exists() and embeddings_path.exists()
 
     if semantic_search_available:
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        embedder = Embedder()
-        embedder.load_embeddings_to_memory(index_path=final_index_dir)
-        feature_extractor = FeatureExtractor()
-        ranking_model = LTRModel(len(FEATURE_NAMES)).to(device)
-        console.print(f"[yellow]Using device: {device}[/yellow]")
-        ranking_model.load_state_dict(torch.load(model_path, map_location=device))
-        ranking_model.eval()
+        engine.load_ranking_model(MODEL_PATH)
+        console.print(f"[yellow]Using device: {engine.device}[/yellow]")
         console.print("[green]Loaded ranking model[/green]")
     else:
-        if not model_path.exists():
+        if not MODEL_PATH.exists():
             console.print(
-                "[yellow]Warning: ranking_model.pth not found, semantic search not available[/yellow]"
+                f"[yellow]Warning: {MODEL_PATH} not found, semantic search not available[/yellow]"
             )
         if not embeddings_path.exists():
             console.print(
                 "[yellow]Warning: embeddings.bin not found, semantic search not available[/yellow]"
             )
 
-    console.print(
-        f"[green]Successfully loaded index of size {(index_size / 1000**2):.2f} MB[/green]"
-    )
-    console.print(f"[green]Total documents: {inverted_index.num_documents}[/green]")
+    console.print(f"[green]Total documents: {engine.inverted_index.num_documents}[/green]")
     console.print()
 
     while True:
         text_query = Prompt.ask("[bold cyan]Enter your search query[/bold cyan]")
-        try:
-            query = parse_query(text_query)
-            search_terms = collect_search_terms(query)
-        except Exception:
-            continue
-
-        snippeter = Snippeter(search_terms)
-        result = []
 
         try:
             start = time.perf_counter()
-
-            if (
-                any(expr in text_query for expr in BOOLEAN_EXPR)
-                or not semantic_search_available
-            ):
-                document_set = search_engine.search(
-                    inverted_index,
-                    query,
-                    min_results=num_results,
-                )
-                result = list(document_set.documents.keys())
-            else:
-                embed_result = embedder.search(text_query, embed_results)
-                docs = [
-                    inverted_index.get_document(doc_idx) for doc_idx in embed_result
-                ]
-                input_features = feature_extractor.get_feature_tensor(
-                    query=text_query, docs=docs
-                ).to(device)
-
-                with torch.no_grad():
-                    scores = ranking_model(input_features)
-                    ranked_indices = torch.argsort(scores, descending=False)
-
-                result = [embed_result[i] for i in ranked_indices]
-
-        except RuntimeError as e:
+            results = engine.search(text_query, use_ranking_model=semantic_search_available)
+            end = time.perf_counter()
+        except Exception as e:
             console.print(f"[red]Error: {e}[/red]")
             continue
 
-        if result:
+        if results:
             table = Table("Document ID", "Title", "URL", "Snippet")
-            for i in range(min(num_results, len(result))):
-                doc = inverted_index.get_document(result[i])
-                if doc is None:
-                    continue
-                table.add_row(
-                    doc.id,
-                    snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
-                    doc.url,
-                    snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
-                )
-            end = time.perf_counter()
+            for result in results:
+                table.add_row(result.doc_id, result.title, result.url, result.snippet)
             console.print(
-                f"[yellow]Found {len(result)} document{'s' if len(result) != 1 else ''} in {end - start:.6f} seconds:[/yellow]"
+                f"[yellow]Found {len(results)} document{'s' if len(results) != 1 else ''} in {end - start:.6f} seconds:[/yellow]"
             )
             console.print(table)
         else:

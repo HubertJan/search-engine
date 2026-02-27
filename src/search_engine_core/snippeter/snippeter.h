@@ -27,7 +27,9 @@ class Snippeter {
         const string &highlight_end = "[/bold yellow]"
     );
 
-    string get_highlighted_snippet(const string &input, const vector<StemmedToken> &input_tokens);
+    string get_highlighted_snippet(
+        const string &input, const vector<StemmedToken> &input_tokens
+    );
 
   private:
     Tokenizer tokenizer;

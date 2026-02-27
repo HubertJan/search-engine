@@ -12,6 +12,8 @@ void bind_text_features(py::module_ &m) {
         &get_bm25_scores,
         py::arg("tokenized_query"),
         py::arg("tokenized_texts"),
+        py::arg("k1"),
+        py::arg("b"),
         "Return the bm25 score for every document given a query"
     );
 
