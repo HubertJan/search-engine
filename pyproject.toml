@@ -53,6 +53,7 @@ markers = [
 [dependency-groups]
 dev = [
     "ipykernel>=7.1.0",
+    "memray>=1.19.1",
     "pip>=25.3",
     "pyright>=1.1.407",
     "pytest>=8.4.2",
