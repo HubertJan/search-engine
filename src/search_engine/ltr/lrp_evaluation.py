@@ -15,7 +15,7 @@ from search_engine.ltr.features.feature_extractor import DocumentFeatures
 model = LTRModel(14)
 model.load_state_dict(
     torch.load(
-        "/sc/home/hubert.tomaszczak/search-engine/shared_folder/ranking_model_listwise.pth"
+        "/sc/home/hubert.tomaszczak/search-engine/shared_folder/ranking_model_pairwise_human.pth"
     )
 )
 model = model.to("cuda")
@@ -26,7 +26,7 @@ print(DocumentFeatures)
 
 # %%
 ds = load_from_disk(
-    "/sc/projects/sci-herbrich/chair/lora-bp/search_engine/msmarco-doctrain"
+    "/sc/projects/sci-herbrich/chair/lora-bp/search_engine/msmarco-doctrain-human"
 )["test"]
 
 assert isinstance(ds, Dataset)
@@ -45,14 +45,14 @@ attributor = Gradient(model, composite)
 
 with attributor:
     # gradient/ relevance wrt. output/class 1
-    output, relevance = attributor(features, torch.ones((100, 100)).to("cuda"))
+    output, relevance = attributor(features, torch.ones((100, 12)).to("cuda"))
 
 # %%
 print(output.shape)
 print(relevance.shape)
 
 # %%
-NUMBER_OF_SAMPLES = 20
+NUMBER_OF_SAMPLES = 12
 FEATURE_NAMES = sorted([str(f) for f in DocumentFeatures])
 # First 5 samples, average relevance across 100 results -> [5, 14]
 avg_relevance = relevance[:, 0:NUMBER_OF_SAMPLES].mean(dim=0).cpu().numpy()  # (5, 14)
@@ -94,8 +94,6 @@ im = ax.imshow(
 ax.set_xticks(range(14))
 ax.set_xticklabels(FEATURE_NAMES, rotation=45, ha="right")
 ax.set_ylabel("Result rank")
-ax.set_yticks([0, 24, 49, 74, 99])
-ax.set_yticklabels(["1", "25", "50", "75", "100"])
 ax.set_title(f"LRP scores per feature (sample {SAMPLE_INDEX}, 100 results)")
 plt.colorbar(im, ax=ax, label="Relevance")
 plt.tight_layout()
