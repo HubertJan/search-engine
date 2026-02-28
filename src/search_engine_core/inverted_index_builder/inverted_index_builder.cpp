@@ -677,11 +677,13 @@ void merge_tier_postings(
     }
 
     ofstream final_postings(tier_dir + "/postings.bin", ios::binary);
-    ofstream final_tokens_idx(tier_dir + "/tokens.idx", ios::binary);
 
-    uint32_t num_unique_tokens = 0;
-    size_t tokens_count_pos = final_tokens_idx.tellp();
-    final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
+    vector<char> fc_buf;
+    vector<RestartEntry> fc_restarts;
+    vector<ByteRange> fc_values;
+    string prev_token;
+    uint32_t token_ordinal = 0;
+    const uint32_t K = 16;
 
     while (!cursors.empty()) {
         string min_token = cursors[0].token;
@@ -772,14 +774,37 @@ void merge_tier_postings(
 
             uint64_t posting_end = final_postings.tellp();
 
-            uint16_t token_len = static_cast<uint16_t>(min_token.size());
-            final_tokens_idx.write((char *)&token_len, sizeof(token_len));
-            final_tokens_idx.write(min_token.data(), token_len);
-            final_tokens_idx.write((char *)&posting_start, sizeof(posting_start));
-            uint64_t posting_length = posting_end - posting_start;
-            final_tokens_idx.write((char *)&posting_length, sizeof(posting_length));
+            ByteRange range{posting_start, posting_end - posting_start};
 
-            num_unique_tokens++;
+            if (token_ordinal % K == 0) {
+                fc_restarts.push_back({
+                    static_cast<uint32_t>(fc_buf.size()),
+                    static_cast<uint32_t>(fc_values.size()),
+                    min_token
+                });
+                uint8_t prefix_len = 0;
+                uint8_t suffix_len = static_cast<uint8_t>(min_token.size());
+                fc_buf.push_back(static_cast<char>(prefix_len));
+                fc_buf.push_back(static_cast<char>(suffix_len));
+                fc_buf.insert(fc_buf.end(), min_token.begin(), min_token.end());
+            } else {
+                size_t common = 0;
+                size_t max_common = min(prev_token.size(), min_token.size());
+                while (common < max_common && prev_token[common] == min_token[common])
+                    ++common;
+                uint8_t prefix_len = static_cast<uint8_t>(common);
+                uint8_t suffix_len =
+                    static_cast<uint8_t>(min_token.size() - common);
+                fc_buf.push_back(static_cast<char>(prefix_len));
+                fc_buf.push_back(static_cast<char>(suffix_len));
+                fc_buf.insert(
+                    fc_buf.end(), min_token.begin() + common, min_token.end()
+                );
+            }
+
+            fc_values.push_back(range);
+            prev_token = min_token;
+            token_ordinal++;
         }
 
         vector<TokenCursor> new_cursors;
@@ -817,9 +842,6 @@ void merge_tier_postings(
         cursors = move(new_cursors);
     }
 
-    final_tokens_idx.seekp(tokens_count_pos);
-    final_tokens_idx.write((char *)&num_unique_tokens, sizeof(num_unique_tokens));
-
     for (auto &f : posting_files) {
         if (f.is_open())
             f.close();
@@ -829,11 +851,34 @@ void merge_tier_postings(
             f.close();
     }
     final_postings.close();
+
+    ofstream final_tokens_idx(tier_dir + "/tokens.idx", ios::binary);
+    uint32_t N = static_cast<uint32_t>(fc_values.size());
+    uint32_t R = static_cast<uint32_t>(fc_restarts.size());
+    final_tokens_idx.write((char *)&N, sizeof(N));
+    final_tokens_idx.write((char *)&K, sizeof(K));
+    final_tokens_idx.write((char *)&R, sizeof(R));
+
+    for (const auto &entry : fc_restarts) {
+        final_tokens_idx.write((char *)&entry.buf_offset, sizeof(entry.buf_offset));
+        final_tokens_idx.write((char *)&entry.value_index, sizeof(entry.value_index));
+        uint16_t str_len = static_cast<uint16_t>(entry.full_string.size());
+        final_tokens_idx.write((char *)&str_len, sizeof(str_len));
+        final_tokens_idx.write(entry.full_string.data(), str_len);
+    }
+
+    uint64_t buf_size = fc_buf.size();
+    final_tokens_idx.write((char *)&buf_size, sizeof(buf_size));
+    final_tokens_idx.write(fc_buf.data(), static_cast<streamsize>(buf_size));
+
+    final_tokens_idx.write(
+        (char *)fc_values.data(), N * sizeof(ByteRange)
+    );
     final_tokens_idx.close();
 
     if (verbose) {
         cout << "Tier postings written to " << tier_dir << endl;
-        cout << "Unique tokens in tier: " << num_unique_tokens << endl;
+        cout << "Unique tokens in tier: " << N << endl;
     }
 }
 

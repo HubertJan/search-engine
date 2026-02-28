@@ -25,6 +25,20 @@ struct PostingLists {
     unordered_map<int, vector<int>> body;
 };
 
+struct RestartEntry {
+    uint32_t buf_offset;
+    uint32_t value_index;
+    string full_string;
+};
+
+struct TierTokenIndex {
+    uint32_t N;
+    uint32_t K;
+    vector<RestartEntry> restarts;
+    vector<char> buf;
+    vector<ByteRange> values;
+};
+
 struct Document {
     string id;
     string url;

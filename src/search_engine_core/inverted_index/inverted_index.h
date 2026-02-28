@@ -29,14 +29,16 @@ class InvertedIndex {
   private:
     path base_dir;
 
-    vector<vector<pair<string, ByteRange>>> tiered_token_ranges;
+    vector<TierTokenIndex> tiered_token_indices;
     vector<ByteRange> document_ranges;
 
     vector<ifstream> postings_in;
     ifstream documents_in;
 
-    void load_token_index(vector<vector<pair<string, ByteRange>>> &tiered_token_ranges);
+    void load_token_index(vector<TierTokenIndex> &tiered_token_indices);
     void load_document_index(vector<ByteRange> &document_ranges);
+
+    optional<ByteRange> lookup_token(const TierTokenIndex &index, const string &query) const;
 
     vector<filesystem::path> get_tier_dirs(const filesystem::path &index_dir);
     vector<int32_t> read_int_vector(istream &in, size_t count);
