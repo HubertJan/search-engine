@@ -1939,6 +1939,7 @@ dependencies = [
     { name = "nltk" },
     { name = "pandas" },
     { name = "plotly" },
+    { name = "prompt-toolkit" },
     { name = "pybind11" },
     { name = "pyparsing" },
     { name = "rank-bm25" },
@@ -1947,7 +1948,6 @@ dependencies = [
     { name = "spacy-lookups-data" },
     { name = "torch" },
     { name = "transformers" },
-    { name = "typer" },
     { name = "zennit" },
 ]
 
@@ -1972,6 +1972,7 @@ requires-dist = [
     { name = "nltk", specifier = ">=3.9.2" },
     { name = "pandas", specifier = ">=2.3.3" },
     { name = "plotly", specifier = ">=6.5.2" },
+    { name = "prompt-toolkit", specifier = ">=3.0.41" },
     { name = "pybind11", specifier = ">=3.0.1" },
     { name = "pyparsing", specifier = ">=3.2.5" },
     { name = "rank-bm25", specifier = ">=0.2.2" },
@@ -1980,7 +1981,6 @@ requires-dist = [
     { name = "spacy-lookups-data", specifier = ">=1.0.5" },
     { name = "torch", specifier = ">=2.9.1" },
     { name = "transformers", specifier = ">=4.57.1" },
-    { name = "typer", specifier = ">=0.20.0" },
     { name = "zennit", specifier = ">=1.0.0" },
 ]
 
