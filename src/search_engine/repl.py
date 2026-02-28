@@ -36,9 +36,10 @@ HELP_TEXT = """\
 <b>Available commands:</b>
   <ansicyan>:set num_results &lt;n&gt;</ansicyan>         Number of results to display
   <ansicyan>:set search_mode &lt;mode&gt;</ansicyan>      Search mode: boolean | embedding | hybrid
-  <ansicyan>:set ltr_model &lt;name|off&gt;</ansicyan>    Active LTR model (or 'off' to disable)
+  <ansicyan>:set ltr_model &lt;name|off&gt;</ansicyan>    Active LTR model (or 'off' to disable; no value to list)
   <ansicyan>:set embed_dim &lt;n&gt;</ansicyan>           Embedding dimension (profile saved; reload to apply)
   <ansicyan>:set embed_results &lt;n&gt;</ansicyan>       Pre-ranking result count
+  <ansicyan>:set detailed_results &lt;true|false&gt;</ansicyan>  Show retrieval source per result in hybrid mode
   <ansicyan>:add model &lt;path&gt;</ansicyan>             Add a new LTR model
   <ansicyan>:settings</ansicyan>                     Show current settings
   <ansicyan>:profile new</ansicyan>                  Create a new profile
@@ -58,7 +59,7 @@ COMMAND_WORDS = [
     ":exit",
 ]
 
-SET_OPTIONS = ["num_results", "search_mode", "ltr_model", "embed_dim", "embed_results"]
+SET_OPTIONS = ["num_results", "search_mode", "ltr_model", "embed_dim", "embed_results", "detailed_results"]
 PROFILE_SUBCOMMANDS = ["new", "switch", "list"]
 
 
@@ -191,7 +192,9 @@ class SearchRepl:
         while True:
             try:
                 text = session.prompt(self._prompt_message()).strip()
-            except (EOFError, KeyboardInterrupt):
+            except KeyboardInterrupt:
+                continue
+            except EOFError:
                 break
 
             if not text:
@@ -247,6 +250,7 @@ class SearchRepl:
                 ltr_model=self.ltr_model,
                 ltr_device=self.ltr_device,
                 feature_extractor=self.feature_extractor if self.ltr_model else None,
+                detailed_results=profile.detailed_results,
             )
             elapsed = time.perf_counter() - start
         except Exception as e:
@@ -275,6 +279,8 @@ class SearchRepl:
             self._print(f"      Title:   {title}")
             self._print(f"      URL:     <ansiblue>{escape(r.url)}</ansiblue>")
             self._print(f"      Snippet: {snippet}")
+            if profile.detailed_results and response.actual_mode == SearchMode.HYBRID and r.source is not None:
+                self._print(f"      Source:  {r.source}")
             self._print("")
 
     def _handle_command(self, text: str) -> str | None:
@@ -314,8 +320,23 @@ class SearchRepl:
             self._print(f"  LTR models:     {', '.join(escape(m) for m in p.ltr_models)}")
         emb_state = "loaded" if self.embedder is not None else "not loaded"
         self._print(f"  Embeddings:     {emb_state}")
+        self._print(f"  detailed_results: {p.detailed_results}")
+
+    def _list_ltr_models(self) -> None:
+        profile = self.profile
+        models = profile.ltr_models
+        if not models:
+            self._print("<ansiyellow>No LTR models registered. Use <ansicyan>:add model &lt;path&gt;</ansicyan> to add one.</ansiyellow>")
+            return
+        self._print("<b>Available LTR models:</b>")
+        for name in models:
+            active_marker = " <ansigreen>(active)</ansigreen>" if name == profile.active_ltr_model else ""
+            self._print(f"  - {escape(name)}{active_marker}")
 
     def _handle_set(self, args: list[str]) -> None:
+        if len(args) == 1 and args[0] == "ltr_model":
+            self._list_ltr_models()
+            return
         if len(args) < 2:
             self._print("<ansired>Usage: :set &lt;option&gt; &lt;value&gt;</ansired>")
             return
@@ -398,6 +419,17 @@ class SearchRepl:
                 return
             profile.embed_results = n
             self._print(f"embed_results set to <ansigreen>{n}</ansigreen>")
+
+        elif key == "detailed_results":
+            if value in ("true", "on", "1"):
+                profile.detailed_results = True
+                self._print("detailed_results set to <ansigreen>true</ansigreen>")
+            elif value in ("false", "off", "0"):
+                profile.detailed_results = False
+                self._print("detailed_results set to <ansigreen>false</ansigreen>")
+            else:
+                self._print("<ansired>detailed_results must be 'true' or 'false'</ansired>")
+                return
 
         else:
             self._print(

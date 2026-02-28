@@ -30,6 +30,10 @@ from search_engine.repl import SearchRepl
 from search_engine.search_engine import build_index as _build_index
 
 
+class SetupCancelled(Exception):
+    """User pressed Ctrl+C at the first step of the setup wizard."""
+
+
 def _print(html_str: str) -> None:
     print_formatted_text(HTML(html_str))
 
@@ -280,29 +284,54 @@ def _ask_defaults(profile: Profile) -> Profile:
 
 
 def run_setup_wizard(config: Config) -> str:
-    """Run the full setup wizard. Returns the new profile name."""
+    """Run the full setup wizard. Returns the new profile name.
+
+    Ctrl+C (KeyboardInterrupt) goes back one step.
+    Ctrl+D (EOFError) propagates to exit the session.
+    Pressing Ctrl+C at the first step raises SetupCancelled.
+    """
     _print("<b>--- New Profile Setup ---</b>")
     _print("")
 
-    name = _ask_profile_name(config)
-    index_name, _, link_mode, index_hash = _ask_index(name)
+    step = 0
+    name: str = ""
+    index_result: tuple[str, Path | None, IndexLinkMode, str] | None = None
+    ltr_result: tuple[list[str], str] = ([], "")
 
-    ltr_models, active_ltr = _ask_ltr_models()
+    while step < 4:
+        try:
+            if step == 0:
+                name = _ask_profile_name(config)
+            elif step == 1:
+                index_result = _ask_index(name)
+            elif step == 2:
+                ltr_result = _ask_ltr_models()
+            elif step == 3:
+                assert index_result is not None
+                index_name, _, link_mode, index_hash = index_result
+                ltr_models, active_ltr = ltr_result
+                profile = Profile(
+                    index_name=index_name,
+                    ltr_models=ltr_models,
+                    active_ltr_model=active_ltr,
+                    index_link_mode=link_mode,
+                    index_hash=index_hash,
+                )
+                config.profiles[name] = profile
+                profile = _ask_defaults(profile)
+                config.last_profile = name
+                save_config(config)
+                _print(f"<ansigreen>Profile '{name}' created and saved.</ansigreen>")
+            step += 1
+        except KeyboardInterrupt:
+            _print("")
+            if step == 0:
+                raise SetupCancelled()
+            _print("<ansiyellow>Going back...</ansiyellow>")
+            _print("")
+            step -= 1
+        # EOFError propagates naturally to exit the session
 
-    profile = Profile(
-        index_name=index_name,
-        ltr_models=ltr_models,
-        active_ltr_model=active_ltr,
-        index_link_mode=link_mode,
-        index_hash=index_hash,
-    )
-    config.profiles[name] = profile
-
-    profile = _ask_defaults(profile)
-
-    config.last_profile = name
-    save_config(config)
-    _print(f"<ansigreen>Profile '{name}' created and saved.</ansigreen>")
     return name
 
 
@@ -379,25 +408,67 @@ def _check_index_integrity(config: Config, profile_name: str) -> bool:
 def app() -> None:
     config = load_config()
 
-    if not config.profiles:
-        profile_name = run_setup_wizard(config)
-    else:
-        selected = select_profile(config)
-        if selected is None:
-            profile_name = run_setup_wizard(config)
+    try:
+        if not config.profiles:
+            try:
+                profile_name = run_setup_wizard(config)
+            except SetupCancelled:
+                _print("<ansiyellow>Setup cancelled. Exiting.</ansiyellow>")
+                return
         else:
-            profile_name = selected
-            config.last_profile = profile_name
-            save_config(config)
+            try:
+                selected = select_profile(config)
+            except (EOFError, KeyboardInterrupt):
+                _print("")
+                return
+            if selected is None:
+                try:
+                    profile_name = run_setup_wizard(config)
+                except SetupCancelled:
+                    # Fall back to profile selection
+                    try:
+                        selected = select_profile(config)
+                    except (EOFError, KeyboardInterrupt):
+                        _print("")
+                        return
+                    if selected is None:
+                        _print("<ansiyellow>Setup cancelled. Exiting.</ansiyellow>")
+                        return
+                    profile_name = selected
+                    config.last_profile = profile_name
+                    save_config(config)
+            else:
+                profile_name = selected
+                config.last_profile = profile_name
+                save_config(config)
+    except EOFError:
+        _print("")
+        return
 
     def on_profile_new():
-        new_name = run_setup_wizard(config)
+        try:
+            new_name = run_setup_wizard(config)
+        except SetupCancelled:
+            return
+        except EOFError:
+            _print("")
+            return
         _run_repl(config, new_name)
 
     def on_profile_switch():
-        selected = select_profile(config)
+        try:
+            selected = select_profile(config)
+        except (EOFError, KeyboardInterrupt):
+            _print("")
+            return
         if selected is None:
-            new_name = run_setup_wizard(config)
+            try:
+                new_name = run_setup_wizard(config)
+            except SetupCancelled:
+                return
+            except EOFError:
+                _print("")
+                return
             _run_repl(config, new_name)
         else:
             config.last_profile = selected
@@ -418,13 +489,30 @@ def _run_repl(
         return
 
     def _new():
-        new_name = run_setup_wizard(config)
+        try:
+            new_name = run_setup_wizard(config)
+        except SetupCancelled:
+            return
+        except EOFError:
+            _print("")
+            return
         _run_repl(config, new_name)
 
     def _switch():
-        selected = select_profile(config)
+        try:
+            selected = select_profile(config)
+        except (EOFError, KeyboardInterrupt):
+            _print("")
+            return
         if selected is None:
-            _new()
+            try:
+                new_name = run_setup_wizard(config)
+            except SetupCancelled:
+                return
+            except EOFError:
+                _print("")
+                return
+            _run_repl(config, new_name)
         else:
             config.last_profile = selected
             save_config(config)

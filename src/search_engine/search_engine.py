@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import torch
@@ -24,6 +25,12 @@ from search_engine_core import (
 )
 
 BOOLEAN_EXPR = ["AND", "OR", "NOT", '"', "&", "(", ")"]
+
+
+class ResultSource(StrEnum):
+    BOOLEAN = "boolean"
+    EMBEDDING = "embedding"
+    BOTH = "both"
 
 
 def _query_has_negation_or_exact(text_query: str) -> bool:
@@ -53,6 +60,7 @@ class SearchResult:
     url: str
     title: str
     snippet: str
+    source: ResultSource | None = None
 
 
 @dataclass
@@ -129,6 +137,7 @@ def search(
     ltr_model: LTRModel | None = None,
     ltr_device: torch.device | None = None,
     feature_extractor: FeatureExtractor | None = None,
+    detailed_results: bool = False,
 ) -> SearchResponse:
     """Search the index and return ranked results.
 
@@ -159,6 +168,10 @@ def search(
         ``ltr_model`` is None).
     feature_extractor:
         Required when ``ltr_model`` is provided.
+    detailed_results:
+        When ``True`` and the actual search mode is hybrid, each
+        ``SearchResult`` is annotated with its retrieval origin
+        (``boolean``, ``embedding``, or ``both``).
     """
     if search_mode == SearchMode.EMBEDDING and embedder is None:
         raise ValueError("search_mode='embedding' requires an Embedder")
@@ -181,6 +194,9 @@ def search(
     else:
         num_candidates = num_results
 
+    boolean_idx_set: set[int] = set()
+    embedding_idx_set: set[int] = set()
+
     if search_mode == SearchMode.HYBRID:
         boolean_doc_set = _boolean_search(
             inverted_index,
@@ -191,6 +207,10 @@ def search(
 
         embed_query = " ".join(_extract_text_terms(parsed_query))
         embedding_idxs = embedder.search(embed_query, num_candidates)
+
+        if detailed_results:
+            boolean_idx_set = set(boolean_idxs)
+            embedding_idx_set = set(embedding_idxs)
 
         seen: set[int] = set()
         doc_idxs: list[int] = []
@@ -220,10 +240,19 @@ def search(
             ranked = torch.argsort(scores, descending=True)
             doc_idxs = [doc_idxs[i] for i in ranked]
 
-    top_docs = [
-        inverted_index.get_document(doc_idxs[i])
-        for i in range(min(num_results, len(doc_idxs)))
-    ]
+    top_doc_idxs = doc_idxs[: min(num_results, len(doc_idxs))]
+    top_docs = [inverted_index.get_document(idx) for idx in top_doc_idxs]
+
+    source_map: dict[int, ResultSource] = {}
+    if detailed_results and search_mode == SearchMode.HYBRID:
+        for idx in top_doc_idxs:
+            in_b = idx in boolean_idx_set
+            in_e = idx in embedding_idx_set
+            source_map[idx] = (
+                ResultSource.BOTH if in_b and in_e
+                else ResultSource.BOOLEAN if in_b
+                else ResultSource.EMBEDDING
+            )
 
     return SearchResponse(
         results=[
@@ -232,8 +261,9 @@ def search(
                 url=doc.url,
                 title=snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
                 snippet=snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
+                source=source_map.get(top_doc_idxs[i]),
             )
-            for doc in top_docs
+            for i, doc in enumerate(top_docs)
         ],
         actual_mode=search_mode,
     )

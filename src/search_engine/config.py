@@ -37,6 +37,7 @@ class Profile:
     ltr_models: list[str] = field(default_factory=list)
     index_link_mode: IndexLinkMode = IndexLinkMode.COPY
     index_hash: str = ""
+    detailed_results: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -49,6 +50,7 @@ class Profile:
             "ltr_models": self.ltr_models,
             "index_link_mode": self.index_link_mode,
             "index_hash": self.index_hash,
+            "detailed_results": self.detailed_results,
         }
 
     @classmethod
@@ -63,6 +65,7 @@ class Profile:
             ltr_models=data.get("ltr_models", []),
             index_link_mode=IndexLinkMode(data.get("index_link_mode", "copy")),
             index_hash=data.get("index_hash", ""),
+            detailed_results=data.get("detailed_results", False),
         )
 
 
@@ -109,6 +112,7 @@ def save_config(config: Config) -> None:
         lines.append(f"ltr_models = [{models_str}]")
         lines.append(f'index_link_mode = "{profile.index_link_mode}"')
         lines.append(f'index_hash = "{profile.index_hash}"')
+        lines.append(f"detailed_results = {str(profile.detailed_results).lower()}")
         lines.append("")
     CONFIG_FILE.write_text("\n".join(lines))
 
