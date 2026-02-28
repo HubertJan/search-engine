@@ -70,7 +70,10 @@ void bind_text_features(py::module_ &m) {
         .def_readonly("first_occurrence_body", &TextFeatureResults::first_occurrence_body)
         .def_readonly("exact_phrase_match", &TextFeatureResults::exact_phrase_match)
         .def_readonly("bigram_coverage", &TextFeatureResults::bigram_coverage)
-        .def_readonly("tfidf_cosine", &TextFeatureResults::tfidf_cosine);
+        .def_readonly("tfidf_cosine", &TextFeatureResults::tfidf_cosine)
+        .def_readonly("url_depth", &TextFeatureResults::url_depth)
+        .def_readonly("len_title", &TextFeatureResults::len_title)
+        .def_readonly("len_body", &TextFeatureResults::len_body);
 
     m.def(
         "compute_text_features",
@@ -91,5 +94,16 @@ void bind_text_features(py::module_ &m) {
         py::arg("k1") = 1.5,
         py::arg("b") = 0.75,
         "Compute all text features in a single batched call"
+    );
+
+    m.def(
+        "compute_text_features_by_idx",
+        &compute_text_features_by_idx,
+        py::arg("index"),
+        py::arg("doc_idxs"),
+        py::arg("raw_query"),
+        py::arg("k1") = 1.5,
+        py::arg("b") = 0.75,
+        "Compute all text features by document indices without crossing the pybind11 boundary"
     );
 }

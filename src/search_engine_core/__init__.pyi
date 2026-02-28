@@ -112,11 +112,22 @@ class TextFeatureResults:
     exact_phrase_match: list[int]
     bigram_coverage: list[int]
     tfidf_cosine: list[float]
+    url_depth: list[float]
+    len_title: list[float]
+    len_body: list[float]
 
 def compute_text_features(
     tokenized_query: list[str],
     docs: list[Document],
     tokenized_urls: list[list[str]],
+    k1: float = 1.5,
+    b: float = 0.75,
+) -> TextFeatureResults: ...
+
+def compute_text_features_by_idx(
+    index: InvertedIndex,
+    doc_idxs: list[int],
+    raw_query: str,
     k1: float = 1.5,
     b: float = 0.75,
 ) -> TextFeatureResults: ...

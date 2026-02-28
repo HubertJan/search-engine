@@ -78,6 +78,27 @@ optional<PostingLists> InvertedIndex::get_postings(const string &token, const in
     };
 }
 
+optional<FeatureDocument> InvertedIndex::get_document_for_features(int docid) {
+    if (docid < 0 || docid >= static_cast<int>(document_ranges.size()))
+        return nullopt;
+
+    const auto &r = document_ranges[docid];
+    documents_in.seekg(r.offset);
+
+    skip_string(documents_in);                       // id
+    string url = read_string(documents_in);          // url
+    skip_string(documents_in);                       // title text
+    skip_string(documents_in);                       // body text
+    auto title_tokens = read_tokens(documents_in);   // title_tokens
+    auto body_tokens = read_tokens(documents_in);    // body_tokens
+
+    return FeatureDocument{
+        std::move(url),
+        std::move(title_tokens),
+        std::move(body_tokens)
+    };
+}
+
 optional<Document> InvertedIndex::get_document(int docid) {
     if (docid < 0 || docid >= static_cast<int>(document_ranges.size()))
         return nullopt;
@@ -196,6 +217,13 @@ unordered_map<int, vector<int>> InvertedIndex::read_posting_list(ifstream &in) {
     }
 
     return pl;
+}
+
+void InvertedIndex::skip_string(ifstream &in) {
+    uint32_t len;
+    in.read(reinterpret_cast<char *>(&len), sizeof(len));
+    if (len > 0)
+        in.seekg(len, ios::cur);
 }
 
 string InvertedIndex::read_string(ifstream &in) {

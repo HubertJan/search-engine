@@ -233,16 +233,15 @@ def search(
         doc_idxs = embedder.search(text_query, num_candidates)
 
     if ltr_model is not None:
-        print("Getting features")
-        docs = [inverted_index.get_document(idx) for idx in doc_idxs]
         features = (
             feature_extractor.get_feature_tensor(
-                query=text_query, docs=docs, doc_idxs=doc_idxs
+                query=text_query,
+                doc_idxs=doc_idxs,
+                inverted_index=inverted_index,
             )
             .unsqueeze(0)
             .to(ltr_device)
         )
-        print("Running LTR model")
         with torch.no_grad():
             scores = ltr_model(features).squeeze(0).squeeze(-1)
             ranked = torch.argsort(scores, descending=True)

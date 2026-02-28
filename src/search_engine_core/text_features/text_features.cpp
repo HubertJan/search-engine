@@ -4,6 +4,7 @@
 #include <unordered_set>
 
 #include "../common/bm25.h"
+#include "../tokenizer/tokenizer.h"
 #include "text_features.h"
 
 using namespace std;
@@ -194,12 +195,12 @@ vector<int> get_bigram_coverage(
 }
 
 // Single-pass BM25 helper over stemmed-token vectors.
-// Collects tf + df in one pass, then scores in a lightweight second pass.
-// Also computes first_occurrence as a side effect when out_first_occ != nullptr.
+// Templated on DocType so it works with both Document and FeatureDocument.
+template<typename DocType>
 static void bm25_stemmed_tokens(
     const unordered_set<string> &qset,
-    const vector<const Document *> &docs,
-    bool use_body, // false = title_tokens, true = body_tokens
+    const vector<const DocType *> &docs,
+    bool use_body,
     int n,
     double k1,
     double b,
@@ -285,9 +286,10 @@ static void bm25_string_tokens(
     }
 }
 
-TextFeatureResults compute_text_features(
+template<typename DocType>
+static TextFeatureResults compute_text_features_core(
     const vector<string> &query,
-    const vector<const Document *> &docs,
+    const vector<const DocType *> &docs,
     const vector<vector<string>> &tokenized_urls,
     double bm25_k1,
     double bm25_b
@@ -304,6 +306,9 @@ TextFeatureResults compute_text_features(
     r.exact_phrase_match.assign(n, 0);
     r.bigram_coverage.assign(n, 0);
     r.tfidf_cosine.assign(n, 0.0);
+    r.url_depth.assign(n, 0.0);
+    r.len_title.assign(n, 0.0);
+    r.len_body.assign(n, 0.0);
 
     if (n == 0 || query.empty())
         return r;
@@ -322,9 +327,6 @@ TextFeatureResults compute_text_features(
     if (url_n >= n)
         bm25_string_tokens(qset, tokenized_urls, n, bm25_k1, bm25_b, r.bm25_url);
 
-    // Combined title+body features: num_matched, frac_matched,
-    // exact_phrase_match, bigram_coverage.
-
     unordered_set<string> query_bigrams;
     for (size_t i = 0; i + 1 < query.size(); ++i)
         query_bigrams.insert(query[i] + "\t" + query[i + 1]);
@@ -333,6 +335,9 @@ TextFeatureResults compute_text_features(
         const auto &tt = docs[i]->title_tokens;
         const auto &bt = docs[i]->body_tokens;
         size_t combined_len = tt.size() + bt.size();
+
+        r.len_title[i] = static_cast<double>(tt.size());
+        r.len_body[i] = static_cast<double>(bt.size());
 
         unordered_set<string> matched;
         for (const auto &t : tt)
@@ -348,7 +353,6 @@ TextFeatureResults compute_text_features(
         if (combined_len == 0)
             continue;
 
-        // Pointer array for sequential access without copying strings.
         vector<const string *> combined(combined_len);
         for (size_t j = 0; j < tt.size(); ++j)
             combined[j] = &tt[j].stemmed;
@@ -384,10 +388,7 @@ TextFeatureResults compute_text_features(
     }
 
     // TF-IDF cosine similarity (sklearn-compatible: smooth IDF, L2-normalized vectors).
-    // Uses combined title+body tokens for each document.
     {
-        // Build per-doc TF maps and global DF over ALL terms (not just query terms),
-        // so that document L2 norms are correct.
         vector<unordered_map<string, int>> doc_tfs(n);
         unordered_map<string, int> df;
 
@@ -407,21 +408,16 @@ TextFeatureResults compute_text_features(
             }
         }
 
-        // Smooth IDF: log((1 + n) / (1 + df)) + 1  (sklearn default)
         auto idf = [&](const string &term) -> double {
             auto it = df.find(term);
             int d = (it != df.end()) ? it->second : 0;
             return log(static_cast<double>(1 + n) / static_cast<double>(1 + d)) + 1.0;
         };
 
-        // Query TF map and its L2-normalized TF-IDF vector.
         unordered_map<string, int> query_tf;
         for (const auto &t : query)
             query_tf[t]++;
 
-        // Query norm (over query vocabulary only; non-query terms contribute 0 to dot
-        // product, so only query terms matter for the numerator, but the query norm
-        // must include all unique query terms).
         double query_norm_sq = 0.0;
         for (const auto &e : query_tf) {
             double w = e.second * idf(e.first);
@@ -431,11 +427,8 @@ TextFeatureResults compute_text_features(
 
         r.tfidf_cosine.resize(n, 0.0);
 
-        if (query_norm == 0.0) {
-            // Leave all similarities at 0 when the query is empty/OOV.
-        } else {
+        if (query_norm != 0.0) {
             for (int i = 0; i < n; ++i) {
-                // Doc L2 norm over ALL terms in the doc.
                 double doc_norm_sq = 0.0;
                 for (const auto &e : doc_tfs[i]) {
                     double w = e.second * idf(e.first);
@@ -445,7 +438,6 @@ TextFeatureResults compute_text_features(
                 if (doc_norm == 0.0)
                     continue;
 
-                // Dot product: only query terms can be non-zero on both sides.
                 double dot = 0.0;
                 for (const auto &e : query_tf) {
                     auto it = doc_tfs[i].find(e.first);
@@ -459,6 +451,67 @@ TextFeatureResults compute_text_features(
                 r.tfidf_cosine[i] = dot / (query_norm * doc_norm);
             }
         }
+    }
+
+    return r;
+}
+
+TextFeatureResults compute_text_features(
+    const vector<string> &query,
+    const vector<const Document *> &docs,
+    const vector<vector<string>> &tokenized_urls,
+    double bm25_k1,
+    double bm25_b
+) {
+    return compute_text_features_core(query, docs, tokenized_urls, bm25_k1, bm25_b);
+}
+
+TextFeatureResults compute_text_features_by_idx(
+    InvertedIndex &index,
+    const vector<int> &doc_idxs,
+    const string &raw_query,
+    double bm25_k1,
+    double bm25_b
+) {
+    int n = static_cast<int>(doc_idxs.size());
+
+    Tokenizer tokenizer;
+    auto query_tokens = tokenizer.tokenize(raw_query);
+    vector<string> tokenized_query;
+    tokenized_query.reserve(query_tokens.size());
+    for (const auto &t : query_tokens)
+        tokenized_query.push_back(t.stemmed);
+
+    vector<FeatureDocument> feat_docs;
+    feat_docs.reserve(n);
+    for (int idx : doc_idxs) {
+        auto opt = index.get_document_for_features(idx);
+        if (opt)
+            feat_docs.push_back(std::move(*opt));
+        else
+            feat_docs.push_back(FeatureDocument{"", {}, {}});
+    }
+
+    vector<const FeatureDocument *> doc_ptrs(n);
+    vector<vector<string>> tokenized_urls(n);
+    for (int i = 0; i < n; ++i) {
+        doc_ptrs[i] = &feat_docs[i];
+        auto url_tokens = tokenizer.tokenize(feat_docs[i].url);
+        tokenized_urls[i].reserve(url_tokens.size());
+        for (const auto &t : url_tokens)
+            tokenized_urls[i].push_back(t.stemmed);
+    }
+
+    auto r = compute_text_features_core(
+        tokenized_query, doc_ptrs, tokenized_urls, bm25_k1, bm25_b
+    );
+
+    for (int i = 0; i < n; ++i) {
+        long count = 0;
+        for (char c : feat_docs[i].url)
+            if (c == '/')
+                count++;
+        r.url_depth[i] = static_cast<double>(count);
     }
 
     return r;

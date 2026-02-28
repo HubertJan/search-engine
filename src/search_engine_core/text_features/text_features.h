@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "../common/types.h"
+#include "../inverted_index/inverted_index.h"
 
 using namespace std;
 
@@ -42,12 +43,22 @@ struct TextFeatureResults {
     vector<int> exact_phrase_match;
     vector<int> bigram_coverage;
     vector<double> tfidf_cosine;
+    vector<double> url_depth;
+    vector<double> len_title, len_body;
 };
 
 TextFeatureResults compute_text_features(
     const vector<string> &tokenized_query,
     const vector<const Document *> &docs,
     const vector<vector<string>> &tokenized_urls,
+    double bm25_k1 = 1.5,
+    double bm25_b = 0.75
+);
+
+TextFeatureResults compute_text_features_by_idx(
+    InvertedIndex &index,
+    const vector<int> &doc_idxs,
+    const string &raw_query,
     double bm25_k1 = 1.5,
     double bm25_b = 0.75
 );

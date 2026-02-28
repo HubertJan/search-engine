@@ -25,6 +25,7 @@ class InvertedIndex {
 
     optional<PostingLists> get_postings(const string &token, const int tier);
     optional<Document> get_document(int docid);
+    optional<FeatureDocument> get_document_for_features(int docid);
 
   private:
     path base_dir;
@@ -42,5 +43,6 @@ class InvertedIndex {
     vector<int32_t> read_int_vector(istream &in, size_t count);
     unordered_map<int, vector<int>> read_posting_list(ifstream &in);
     string read_string(ifstream &in);
+    void skip_string(ifstream &in);
     vector<StemmedToken> read_tokens(ifstream &in);
 };
