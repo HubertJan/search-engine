@@ -263,3 +263,4 @@ Testing/
 *.gcov
 lib*.a
 tests_cpp/
+**/experiments/old

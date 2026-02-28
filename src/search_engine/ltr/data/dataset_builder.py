@@ -151,7 +151,7 @@ class DatasetBuilder():
                 continue
 
             hard_negatives = hard_negatives[:10]
-            easy_negative = easy_negative_pool.sample(n=1)["doc_id"].tolist()
+            easy_negative = easy_negative_pool.sample(n=1, random_state=42)["doc_id"].tolist()
 
             rows.append({"query_id": qid, "doc_id": pos_doc_id, "label": 1})
             for doc_id in hard_negatives:
@@ -182,9 +182,14 @@ class DatasetBuilder():
         rows = []
         for qid, group in relevant.groupby("query_id"):
             pos_doc_id = qrels_map.get(qid)
+            group_sorted = group.sort_values("rank", ascending=True)
 
-            for _, row in group.iterrows():
-                doc_id = row["doc_id"]
+            doc_ids = group_sorted["doc_id"].tolist()
+
+            if pos_doc_id is not None and pos_doc_id not in doc_ids:
+                doc_ids = doc_ids[:-1] + [pos_doc_id]
+
+            for doc_id in doc_ids:
                 label = 1 if doc_id == pos_doc_id else 0
                 rows.append({"query_id": qid, "doc_id": doc_id, "label": label})
 
@@ -326,4 +331,4 @@ if __name__ == "__main__":
         query_embeddings_path=Path(__file__).parents[4] / "msmarco-data" / "msmarco-query-embeddings.json",
     )
     data_dict = ds_builder.build_data_dict(num_proc=16)
-    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr-large-test")
+    data_dict.save_to_disk(Path(__file__).parents[4] / "msmarco-data" / "msmarco-doctrain-ltr-full")
