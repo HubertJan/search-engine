@@ -43,20 +43,32 @@ size_t InvertedIndex::get_vocab_size(const int tier) const {
 }
 
 bool InvertedIndex::contains(const string &token, const int tier) const {
+    auto token_contains = [&](const vector<pair<string, ByteRange>> &tr) {
+        auto it = lower_bound(
+            tr.begin(), tr.end(), token, [](const auto &entry, const string &t) {
+                return entry.first < t;
+            }
+        );
+        return it != tr.end() && it->first == token;
+    };
+
     if (tier >= 0)
-        return tiered_token_ranges[tier].contains(token);
+        return token_contains(tiered_token_ranges[tier]);
 
     for (const auto &token_ranges : tiered_token_ranges) {
-        if (token_ranges.contains(token)) {
+        if (token_contains(token_ranges))
             return true;
-        }
     }
     return false;
 }
 
 optional<PostingLists> InvertedIndex::get_postings(const string &token, const int tier) {
-    auto it = tiered_token_ranges[tier].find(token);
-    if (it == tiered_token_ranges[tier].end())
+    const auto &tr = tiered_token_ranges[tier];
+    auto it =
+        lower_bound(tr.begin(), tr.end(), token, [](const auto &entry, const string &t) {
+            return entry.first < t;
+        });
+    if (it == tr.end() || it->first != token)
         return PostingLists();
 
     postings_in[tier].seekg(it->second.offset);
@@ -91,7 +103,7 @@ vector<int32_t> InvertedIndex::read_int_vector(istream &in, size_t count) {
 }
 
 void InvertedIndex::load_token_index(
-    std::vector<std::unordered_map<std::string, ByteRange>> &tiered_token_ranges
+    std::vector<std::vector<std::pair<std::string, ByteRange>>> &tiered_token_ranges
 ) {
     const auto tier_dirs = get_tier_dirs(base_dir);
 
@@ -120,8 +132,12 @@ void InvertedIndex::load_token_index(
             in.read(reinterpret_cast<char *>(&r.offset), sizeof(r.offset));
             in.read(reinterpret_cast<char *>(&r.length), sizeof(r.length));
 
-            token_ranges.emplace(std::move(token), r);
+            token_ranges.emplace_back(std::move(token), r);
         }
+
+        sort(token_ranges.begin(), token_ranges.end(), [](const auto &a, const auto &b) {
+            return a.first < b.first;
+        });
     }
 }
 
