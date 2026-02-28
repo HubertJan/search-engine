@@ -1,19 +1,23 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
-import torch
 from pathlib import Path
 
-from search_engine.search import search, Node
+import torch
+
 from search_engine.embedder import Embedder, EmbeddingModel
 from search_engine.ltr import DocumentFeatures, FeatureExtractor, LTRModel
 from search_engine.query_parser import collect_search_terms, parse_query
+from search_engine.search import search as _boolean_search
 from search_engine_core import (
-    build_tiered_index,
     InvertedIndex,
     IndexBuildResult,
     Snippeter,
+    build_tiered_index,
 )
 
 BOOLEAN_EXPR = ["AND", "OR", "NOT", '"', "&", "(", ")"]
+
 
 @dataclass
 class SearchResult:
@@ -23,120 +27,143 @@ class SearchResult:
     snippet: str
 
 
-class SearchEngine():
-    def __init__(
-        self,
-        num_results: int = 5,
-        pre_ranking_results: int = 100,
-        snippet_window_size: int = 250,
-        embed_dim: int | None = 64,
-        embed_dtype: str = "float64",
-        embed_model: EmbeddingModel | None = EmbeddingModel.MINI_LM,
-        doc_features: DocumentFeatures | None = None,
-    ):
-        self.feature_extractor = FeatureExtractor(doc_features=doc_features)
-        self.embedder = Embedder(
-            embed_dim=embed_dim,
-            embed_dtype=embed_dtype,
-            embed_model=embed_model
-        )
-        self.num_results = num_results
-        self.pre_ranking_results = pre_ranking_results
-        self.snippet_window_size = snippet_window_size
-        self.doc_features = doc_features
+def load_index(index_path: Path) -> InvertedIndex:
+    """Load an inverted index from disk."""
+    return InvertedIndex(str(index_path))
 
 
-    def load_ranking_model(self, ranking_model_path: Path) -> LTRModel:
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.ranking_model = LTRModel(len(self.doc_features)).to(self.device)
-        self.ranking_model.load_state_dict(
-            torch.load(ranking_model_path, map_location=self.device)
-        )
-        self.ranking_model.eval()
+def load_embeddings(
+    index_path: Path,
+    embed_dim: int,
+    embed_dtype: str = "float64",
+) -> Embedder:
+    """Load a pre-built embeddings file into an Embedder ready for search.
+
+    The Embedder is initialised without an encoding model (encode-only model
+    is not needed for search-time embedding lookup).
+    """
+    embedder = Embedder(
+        embed_dim=embed_dim,
+        embed_dtype=embed_dtype,
+        embed_model=EmbeddingModel.MINI_LM,
+    )
+    embedder.load_embeddings_to_memory(index_path)
+    return embedder
 
 
-    def load_index(self, inverted_index_path: Path) -> InvertedIndex:
-        self.inverted_index = InvertedIndex(str(inverted_index_path))
-        self.embedder.load_embeddings_to_memory(inverted_index_path)
+def load_ltr_model(
+    model_path: Path,
+    doc_features: type[DocumentFeatures],
+) -> tuple[LTRModel, torch.device]:
+    """Load an LTR model from a .pth checkpoint.
+
+    Returns (model, device) -- both are needed at inference time.
+    """
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = LTRModel(len(doc_features)).to(device)
+    model.load_state_dict(torch.load(model_path, map_location=device))
+    model.eval()
+    return model, device
 
 
-    def build_index(
-        self,
-        tsv_path: Path,
-        out_path: Path,
-        tier_percentiles: list[float] = []
-    ) -> IndexBuildResult:
-        index_build_result = build_tiered_index(
-            filename=str(tsv_path),
-            index_dir=str(out_path),
-            percentiles=tier_percentiles,
-            verbose=True,
-        )
-        self.embedder.create_embeddings_for_index(
-            Path(index_build_result.index_path)
-        )
-        return index_build_result
+def build_index(
+    tsv_path: Path,
+    out_path: Path,
+    tier_percentiles: list[float] | None = None,
+    embed_dim: int = 64,
+) -> IndexBuildResult:
+    """Build an inverted index from a TSV file and generate embeddings."""
+    result = build_tiered_index(
+        filename=str(tsv_path),
+        index_dir=str(out_path),
+        percentiles=tier_percentiles or [],
+        verbose=True,
+    )
+    embedder = Embedder(embed_dim=embed_dim)
+    embedder.create_embeddings_for_index(Path(result.index_path))
+    return result
 
 
-    def _boolean_search(self, parsed_query: Node, num_results: int) -> list[int]:
-        document_set = search(
-            self.inverted_index,
+def search(
+    text_query: str,
+    inverted_index: InvertedIndex,
+    *,
+    search_mode: str = "boolean",
+    num_results: int = 10,
+    embedder: Embedder | None = None,
+    pre_ranking_results: int = 100,
+    ltr_model: LTRModel | None = None,
+    ltr_device: torch.device | None = None,
+    feature_extractor: FeatureExtractor | None = None,
+) -> list[SearchResult]:
+    """Search the index and return ranked results.
+
+    Parameters
+    ----------
+    text_query:
+        The raw query string entered by the user.
+    inverted_index:
+        A loaded InvertedIndex instance.
+    search_mode:
+        ``"boolean"`` uses the inverted index directly; ``"embedding"`` uses
+        nearest-neighbour search over pre-built embeddings.
+    num_results:
+        Final number of results to return.
+    embedder:
+        Required when ``search_mode="embedding"`` or when ``ltr_model`` is
+        provided and the LTR feature set includes embedding cosine similarity.
+    pre_ranking_results:
+        Candidate pool size when LTR re-ranking is active.
+    ltr_model:
+        Optional LTR re-ranker.  ``None`` means no re-ranking.
+    ltr_device:
+        The torch device the ``ltr_model`` lives on (ignored when
+        ``ltr_model`` is None).
+    feature_extractor:
+        Required when ``ltr_model`` is provided.
+    """
+    if search_mode not in ("boolean", "embedding"):
+        raise ValueError(f"Unknown search_mode: {search_mode!r}")
+    if search_mode == "embedding" and embedder is None:
+        raise ValueError("search_mode='embedding' requires an Embedder")
+    if ltr_model is not None and feature_extractor is None:
+        raise ValueError("ltr_model requires a FeatureExtractor")
+
+    parsed_query = parse_query(text_query)
+    snippeter = Snippeter(collect_search_terms(parsed_query))
+    num_candidates = pre_ranking_results if ltr_model is not None else num_results
+
+    if search_mode == "boolean":
+        document_set = _boolean_search(
+            inverted_index,
             parsed_query,
-            min_results=num_results,
+            min_results=num_candidates,
         )
-        return list(document_set.documents.keys())
+        doc_idxs: list[int] = list(document_set.documents.keys())
+    else:
+        doc_idxs = embedder.search(text_query, num_candidates)
 
+    if ltr_model is not None:
+        docs = [inverted_index.get_document(idx) for idx in doc_idxs]
+        features = feature_extractor.get_feature_tensor(
+            query=text_query, docs=docs
+        ).unsqueeze(0).to(ltr_device)
+        with torch.no_grad():
+            scores = ltr_model(features).squeeze(0).squeeze(-1)
+            ranked = torch.argsort(scores, descending=True)
+            doc_idxs = [doc_idxs[i] for i in ranked]
 
-    def _embedding_search(self, text_query: str, num_results: int) -> list[int]:
-        return self.embedder.search(text_query, self.pre_ranking_results)
+    top_docs = [
+        inverted_index.get_document(doc_idxs[i])
+        for i in range(min(num_results, len(doc_idxs)))
+    ]
 
-
-    def search(self, text_query: str, use_ranking_model: bool = True) -> list[SearchResult]:
-        assert not use_ranking_model or getattr(self, 'ranking_model', None), \
-            "Can't use a ranking model if no model was loaded."
-
-        parsed_query = parse_query(text_query)
-        snippeter = Snippeter(collect_search_terms(parsed_query))
-        num_candidates = (
-            self.pre_ranking_results if use_ranking_model else self.num_results
+    return [
+        SearchResult(
+            doc_id=doc.id,
+            url=doc.url,
+            title=snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
+            snippet=snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
         )
-
-        if any(expr in text_query for expr in BOOLEAN_EXPR):
-            doc_idxs = self._boolean_search(
-                parsed_query=parsed_query,
-                num_results=num_candidates
-            )
-        else:
-            doc_idxs = self._embedding_search(
-                text_query=text_query,
-                num_results=num_candidates
-            )
-
-        if use_ranking_model:
-            docs = [
-                self.inverted_index.get_document(doc_idx)
-                for doc_idx in doc_idxs
-            ]
-            input_features = self.feature_extractor.get_feature_tensor(
-                query=text_query, docs=docs
-            ).unsqueeze(0).to(self.device)
-        
-            with torch.no_grad():
-                scores = self.ranking_model(input_features).squeeze(0).squeeze(-1)
-                ranked_indices = torch.argsort(scores, descending=True)
-                doc_idxs = [doc_idxs[i] for i in ranked_indices]
-        
-        result = [
-            self.inverted_index.get_document(doc_idxs[idx])
-            for idx in range(min(self.num_results, len(doc_idxs)))
-        ]
-
-        return [
-            SearchResult(
-                doc.id,
-                doc.url,
-                snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
-                snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
-            )
-            for doc in result
-        ]
+        for doc in top_docs
+    ]
