@@ -24,7 +24,7 @@ from search_engine.config import (
 from search_engine.embedder import Embedder
 from search_engine.ltr import DocumentFeatures, FeatureExtractor, LTRModel
 from search_engine.search_engine import (
-    SearchResult,
+    SearchResponse,
     load_embeddings,
     load_index,
     load_ltr_model,
@@ -106,6 +106,7 @@ class SearchRepl:
         self.feature_extractor: FeatureExtractor = FeatureExtractor(
             doc_features=list(DocumentFeatures)
         )
+        self._last_actual_mode: str | None = None
 
     @property
     def profile(self) -> Profile:
@@ -159,12 +160,15 @@ class SearchRepl:
         mode = profile.search_mode
         n = profile.num_results
         ltr = profile.active_ltr_model or "off"
-        return HTML(
+        parts = (
             f" <b>{escape(self.profile_name)}</b>"
             f" | mode: <b>{escape(mode)}</b>"
             f" | results: <b>{n}</b>"
             f" | ltr: <b>{escape(ltr)}</b>"
         )
+        if self._last_actual_mode is not None:
+            parts += f" | prev: <b>{escape(self._last_actual_mode)}</b>"
+        return HTML(parts)
 
     def _prompt_message(self) -> FormattedText:
         return FormattedText([
@@ -233,7 +237,7 @@ class SearchRepl:
 
         try:
             start = time.perf_counter()
-            results: list[SearchResult] = search(
+            response: SearchResponse = search(
                 query,
                 self.inverted_index,
                 search_mode=profile.search_mode,
@@ -249,6 +253,9 @@ class SearchRepl:
             self._print(f"<ansired>Error: {escape(str(e))}</ansired>")
             return
 
+        self._last_actual_mode = response.actual_mode
+        results = response.results
+
         if not results:
             self._print("<ansired>No documents found.</ansired>")
             return
@@ -263,9 +270,11 @@ class SearchRepl:
             self._print(
                 f"  <ansigreen>[{i}]</ansigreen> <b>{escape(r.doc_id)}</b>"
             )
-            self._print(f"      Title:   {escape(r.title)}")
+            title = escape(r.title).replace("[bold yellow]", "<ansiyellow>").replace("[/bold yellow]", "</ansiyellow>")
+            snippet = escape(r.snippet).replace("[bold yellow]", "<ansiyellow>").replace("[/bold yellow]", "</ansiyellow>")
+            self._print(f"      Title:   {title}")
             self._print(f"      URL:     <ansiblue>{escape(r.url)}</ansiblue>")
-            self._print(f"      Snippet: {escape(r.snippet)}")
+            self._print(f"      Snippet: {snippet}")
             self._print("")
 
     def _handle_command(self, text: str) -> str | None:

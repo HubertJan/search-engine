@@ -55,6 +55,12 @@ class SearchResult:
     snippet: str
 
 
+@dataclass
+class SearchResponse:
+    results: list[SearchResult]
+    actual_mode: SearchMode
+
+
 def load_index(index_path: Path) -> InvertedIndex:
     """Load an inverted index from disk."""
     return InvertedIndex(str(index_path))
@@ -123,7 +129,7 @@ def search(
     ltr_model: LTRModel | None = None,
     ltr_device: torch.device | None = None,
     feature_extractor: FeatureExtractor | None = None,
-) -> list[SearchResult]:
+) -> SearchResponse:
     """Search the index and return ranked results.
 
     Parameters
@@ -219,12 +225,15 @@ def search(
         for i in range(min(num_results, len(doc_idxs)))
     ]
 
-    return [
-        SearchResult(
-            doc_id=doc.id,
-            url=doc.url,
-            title=snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
-            snippet=snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
-        )
-        for doc in top_docs
-    ]
+    return SearchResponse(
+        results=[
+            SearchResult(
+                doc_id=doc.id,
+                url=doc.url,
+                title=snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
+                snippet=snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
+            )
+            for doc in top_docs
+        ],
+        actual_mode=search_mode,
+    )
