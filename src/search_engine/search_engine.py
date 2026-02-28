@@ -199,20 +199,16 @@ def search(
     embedding_idx_set: set[int] = set()
 
     if search_mode == SearchMode.HYBRID:
-        print("Searching boolean index")
         boolean_doc_set = _boolean_search(
             inverted_index,
             parsed_query,
             min_results=num_candidates,
         )
-        print("Boolean search completed")
+
         boolean_idxs = list(boolean_doc_set.documents.keys())
 
-        print("Searching embedding index")
         embed_query = " ".join(_extract_text_terms(parsed_query))
         embedding_idxs = embedder.search(embed_query, num_candidates)
-        print("Embedding search completed")
-        print("Setting boolean and embedding index sets")
         if detailed_results:
             boolean_idx_set = set(boolean_idxs)
             embedding_idx_set = set(embedding_idxs)
@@ -236,11 +232,15 @@ def search(
     if ltr_model is not None:
         doc_idxs = doc_idxs[:num_candidates]
         if doc_idxs:
-            features = feature_extractor.get_feature_tensor(
-                query=text_query,
-                doc_idxs=doc_idxs,
-                inverted_index=inverted_index,
-            ).unsqueeze(0).to(ltr_device)
+            features = (
+                feature_extractor.get_feature_tensor(
+                    query=text_query,
+                    doc_idxs=doc_idxs,
+                    inverted_index=inverted_index,
+                )
+                .unsqueeze(0)
+                .to(ltr_device)
+            )
             with torch.no_grad():
                 scores = ltr_model(features).squeeze(0).squeeze(-1)
                 ranked = torch.argsort(scores, descending=True)

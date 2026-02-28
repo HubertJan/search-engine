@@ -2,15 +2,15 @@ from abc import ABC
 from typing import Any, Self
 
 from pyparsing import (
-    abstractmethod,
     Forward,
     Group,
-    infixNotation,
-    opAssoc,
     QuotedString,
     Suppress,
     Word,
     ZeroOrMore,
+    abstractmethod,
+    infixNotation,
+    opAssoc,
 )
 
 unicode_printables = "".join(chr(c) for c in range(65536) if not chr(c).isspace())
@@ -111,7 +111,7 @@ def make_implicit_and(tokens):
         return tokens[0]
     result = tokens[0]
     for token in tokens[1:]:
-        result = AndNode(result, token)
+        result = OrNode(result, token)
     return result
 
 
@@ -134,12 +134,12 @@ explicit_expr = infixNotation(
     ],
 )
 
-implicit_and_expr = (explicit_expr + ZeroOrMore(explicit_expr)).setParseAction(
-    make_implicit_and
+implicit_or_expr = (explicit_expr + ZeroOrMore(explicit_expr)).setParseAction(
+    make_implicit_or
 )
 
-parenthesized_expression <<= implicit_and_expr
-expression <<= implicit_and_expr
+parenthesized_expression <<= implicit_or_expr
+expression <<= implicit_or_expr
 content = expression
 
 
