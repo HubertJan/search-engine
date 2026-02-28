@@ -11,13 +11,17 @@ from prompt_toolkit.shortcuts import choice
 from prompt_toolkit.validation import Validator
 
 from search_engine.config import (
-    INDEXES_DIR,
     Config,
+    IndexLinkMode,
     Profile,
+    compute_index_hash,
     copy_index,
     copy_model,
     get_index_path,
+    get_index_size_bytes,
     has_embeddings,
+    link_index_safe,
+    link_index_unsafe,
     load_config,
     save_config,
 )
@@ -46,12 +50,23 @@ def _ask_profile_name(config: Config) -> str:
     ).strip()
 
 
-def _ask_index(profile_name: str) -> tuple[str, Path | None]:
+_FIVE_GB = 5 * 1024 * 1024 * 1024
+
+
+def _format_size(size: int) -> str:
+    n = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024:
+            return f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} TB"
+
+
+def _ask_index(profile_name: str) -> tuple[str, Path | None, IndexLinkMode, str]:
     """Ask user for an inverted index.
 
-    Returns (index_name, temp_build_dir_or_None).
-    If the user builds from TSV, temp_build_dir is the path that was built
-    and already copied into the private folder.
+    Returns ``(index_name, temp_build_dir | None, link_mode, index_hash)``.
+    *index_hash* is non-empty only for :attr:`IndexLinkMode.SAFE_LINK`.
     """
     source_type = choice(
         message=HTML("<b>How would you like to provide the inverted index?</b>"),
@@ -73,23 +88,43 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
                 break
             _print(f"<ansired>Not a directory: {index_path}</ansired>")
 
-        copy_to_private = choice(
-            message=HTML(
-                f"<b>Copy index to private folder</b> (~/.search-engine/indexes/{profile_name})?"
-            ),
-            options=[("yes", "Yes (copy)"), ("no", "No (symlink)")],
-            default="yes",
-        )
-        if copy_to_private == "yes":
-            _print("<ansiyellow>Copying index...</ansiyellow>")
-            copy_index(index_path, profile_name)
-        else:
-            dest = INDEXES_DIR / profile_name
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            if dest.exists():
-                shutil.rmtree(dest)
-            dest.symlink_to(index_path)
-        return profile_name, None
+        while True:
+            load_mode = IndexLinkMode(choice(
+                message=HTML("<b>How should the index be loaded?</b>"),
+                options=[
+                    (IndexLinkMode.SAFE_LINK, "Safe symlink (hash-verified)"),
+                    (IndexLinkMode.UNSAFE_LINK, "Unsafe symlink (no verification)"),
+                    (IndexLinkMode.COPY, "Copy locally"),
+                ],
+                default=IndexLinkMode.SAFE_LINK,
+            ))
+
+            if load_mode is IndexLinkMode.COPY:
+                size = get_index_size_bytes(index_path)
+                if size > _FIVE_GB:
+                    _print(
+                        f"<ansiyellow>Warning: index is {_format_size(size)}, "
+                        f"which exceeds 5 GB.</ansiyellow>"
+                    )
+                    confirm = choice(
+                        message=HTML("<b>Copy anyway?</b>"),
+                        options=[("yes", "Yes"), ("no", "No")],
+                        default="no",
+                    )
+                    if confirm != "yes":
+                        continue
+                _print("<ansiyellow>Copying index...</ansiyellow>")
+                copy_index(index_path, profile_name)
+                return profile_name, None, IndexLinkMode.COPY, ""
+
+            if load_mode is IndexLinkMode.SAFE_LINK:
+                _print("<ansiyellow>Computing index hash...</ansiyellow>")
+                index_hash = link_index_safe(index_path, profile_name)
+                _print(f"<ansigreen>Hash: {index_hash[:16]}...</ansigreen>")
+                return profile_name, None, IndexLinkMode.SAFE_LINK, index_hash
+
+            link_index_unsafe(index_path, profile_name)
+            return profile_name, None, IndexLinkMode.UNSAFE_LINK, ""
 
     # Build from TSV
     while True:
@@ -134,7 +169,7 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
 
     _print("<ansiyellow>Copying built index to private folder...</ansiyellow>")
     copy_index(out_path, profile_name)
-    return profile_name, out_path
+    return profile_name, out_path, IndexLinkMode.COPY, ""
 
 
 def _ask_ltr_models() -> tuple[list[str], str]:
@@ -249,7 +284,7 @@ def run_setup_wizard(config: Config) -> str:
     _print("")
 
     name = _ask_profile_name(config)
-    index_name, _ = _ask_index(name)
+    index_name, _, link_mode, index_hash = _ask_index(name)
 
     ltr_models, active_ltr = _ask_ltr_models()
 
@@ -257,6 +292,8 @@ def run_setup_wizard(config: Config) -> str:
         index_name=index_name,
         ltr_models=ltr_models,
         active_ltr_model=active_ltr,
+        index_link_mode=link_mode,
+        index_hash=index_hash,
     )
     config.profiles[name] = profile
 
@@ -293,6 +330,45 @@ def select_profile(config: Config) -> str | None:
     )
 
     return None if result == "__new__" else result
+
+
+# ---------------------------------------------------------------------------
+# Index integrity check (safe-link mode)
+# ---------------------------------------------------------------------------
+
+def _check_index_integrity(config: Config, profile_name: str) -> bool:
+    """Verify that a safe-linked index has not been modified since setup.
+
+    Returns ``True`` if the REPL may proceed, ``False`` to abort.
+    """
+    profile = config.profiles[profile_name]
+    if profile.index_link_mode is not IndexLinkMode.SAFE_LINK or not profile.index_hash:
+        return True
+
+    index_path = get_index_path(profile)
+    if not index_path.exists():
+        _print(f"<ansired>Index directory missing: {index_path}</ansired>")
+        return False
+
+    target = index_path.resolve()
+    _print("<ansiyellow>Verifying index integrity...</ansiyellow>")
+    current_hash = compute_index_hash(target)
+
+    if current_hash == profile.index_hash:
+        _print("<ansigreen>Index integrity OK.</ansigreen>")
+        return True
+
+    _print(
+        f"<ansired>Index integrity check FAILED.\n"
+        f"  Expected hash: {profile.index_hash[:16]}...\n"
+        f"  Current hash:  {current_hash[:16]}...</ansired>"
+    )
+    proceed = choice(
+        message=HTML("<b>The linked index has changed. Continue anyway?</b>"),
+        options=[("yes", "Yes"), ("no", "No")],
+        default="no",
+    )
+    return proceed == "yes"
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +412,10 @@ def _run_repl(
     on_profile_new: Callable[[], None] | None = None,
     on_profile_switch: Callable[[], None] | None = None,
 ) -> None:
+    if not _check_index_integrity(config, profile_name):
+        _print("<ansired>Aborting.</ansired>")
+        return
+
     def _new():
         new_name = run_setup_wizard(config)
         _run_repl(config, new_name)

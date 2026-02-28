@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import shutil
 import tomllib
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 CONFIG_DIR = Path.home() / ".search-engine"
@@ -10,6 +12,12 @@ CONFIG_FILE = CONFIG_DIR / "config.toml"
 INDEXES_DIR = CONFIG_DIR / "indexes"
 MODELS_DIR = CONFIG_DIR / "models"
 HISTORY_FILE = CONFIG_DIR / "history"
+
+
+class IndexLinkMode(StrEnum):
+    SAFE_LINK = "safe_link"
+    UNSAFE_LINK = "unsafe_link"
+    COPY = "copy"
 
 
 @dataclass
@@ -21,6 +29,8 @@ class Profile:
     embed_results: int = 100
     active_ltr_model: str = ""
     ltr_models: list[str] = field(default_factory=list)
+    index_link_mode: IndexLinkMode = IndexLinkMode.COPY
+    index_hash: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -31,6 +41,8 @@ class Profile:
             "embed_results": self.embed_results,
             "active_ltr_model": self.active_ltr_model,
             "ltr_models": self.ltr_models,
+            "index_link_mode": self.index_link_mode,
+            "index_hash": self.index_hash,
         }
 
     @classmethod
@@ -43,6 +55,8 @@ class Profile:
             embed_results=data.get("embed_results", 100),
             active_ltr_model=data.get("active_ltr_model", ""),
             ltr_models=data.get("ltr_models", []),
+            index_link_mode=IndexLinkMode(data.get("index_link_mode", "copy")),
+            index_hash=data.get("index_hash", ""),
         )
 
 
@@ -87,6 +101,8 @@ def save_config(config: Config) -> None:
         lines.append(f'active_ltr_model = "{profile.active_ltr_model}"')
         models_str = ", ".join(f'"{m}"' for m in profile.ltr_models)
         lines.append(f"ltr_models = [{models_str}]")
+        lines.append(f'index_link_mode = "{profile.index_link_mode}"')
+        lines.append(f'index_hash = "{profile.index_hash}"')
         lines.append("")
     CONFIG_FILE.write_text("\n".join(lines))
 
@@ -99,6 +115,59 @@ def copy_index(source: Path, profile_name: str) -> str:
         shutil.rmtree(dest)
     shutil.copytree(source, dest)
     return profile_name
+
+
+def compute_index_hash(path: Path) -> str:
+    """Compute a fast metadata-only hash over all files in *path*.
+
+    For each regular file the hash input includes the relative path and the
+    stat fields ``st_size``, ``st_mtime_ns``, ``st_ctime_ns`` and ``st_ino``.
+    """
+    entries: list[tuple[str, int, int, int, int]] = []
+    for f in path.rglob("*"):
+        if not f.is_file():
+            continue
+        st = f.stat()
+        entries.append((
+            str(f.relative_to(path)),
+            st.st_size,
+            st.st_mtime_ns,
+            int(st.st_ctime * 10**9),
+            st.st_ino,
+        ))
+    entries.sort(key=lambda e: e[0])
+    h = hashlib.sha256()
+    for rel, size, mtime_ns, ctime_ns, ino in entries:
+        h.update(f"{rel}|{size}|{mtime_ns}|{ctime_ns}|{ino}\n".encode())
+    return h.hexdigest()
+
+
+def get_index_size_bytes(path: Path) -> int:
+    """Return the total size in bytes of all files under *path*."""
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+
+
+def _make_symlink(source: Path, profile_name: str) -> None:
+    _ensure_dirs()
+    dest = INDEXES_DIR / profile_name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() or dest.is_symlink():
+        if dest.is_dir() and not dest.is_symlink():
+            shutil.rmtree(dest)
+        else:
+            dest.unlink()
+    dest.symlink_to(source)
+
+
+def link_index_safe(source: Path, profile_name: str) -> str:
+    """Create a symlink and return the SHA-256 metadata hash of *source*."""
+    _make_symlink(source, profile_name)
+    return compute_index_hash(source)
+
+
+def link_index_unsafe(source: Path, profile_name: str) -> None:
+    """Create a symlink without computing any hash."""
+    _make_symlink(source, profile_name)
 
 
 def copy_model(source: Path) -> str:
