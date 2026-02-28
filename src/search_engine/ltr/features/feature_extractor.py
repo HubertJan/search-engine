@@ -31,6 +31,24 @@ class DocumentFeatures(StrEnum):
     URL_DEPTH = ("url_depth",)
 
 
+FEATURE_DISPLAY_NAMES: dict[DocumentFeatures, str] = {
+    DocumentFeatures.EMBED_COSINE: "Embedding Similarity",
+    DocumentFeatures.BM25_URL: "BM25 URL",
+    DocumentFeatures.BM25_TITLE: "BM25 Title",
+    DocumentFeatures.BM25_BODY: "BM25 Body",
+    DocumentFeatures.LEN_TITLE: "Title Length",
+    DocumentFeatures.LEN_BODY: "Body Length",
+    DocumentFeatures.FIRST_OCCUR_TITLE: "First Occurrence (Title)",
+    DocumentFeatures.FIRST_OCCUR_BODY: "First Occurrence (Body)",
+    DocumentFeatures.TFIDF_COSINE: "TF-IDF Similarity",
+    DocumentFeatures.NUM_MATCHED_TERMS: "Matched Terms",
+    DocumentFeatures.FRAC_MATCHED_TERMS: "Fraction Matched Terms",
+    DocumentFeatures.EXACT_PHRASE_MATCH: "Exact Phrase Match",
+    DocumentFeatures.BIGRAM_COVERAGE: "Bigram Coverage",
+    DocumentFeatures.URL_DEPTH: "URL Depth",
+}
+
+
 _BATCHED_FEATURES = {
     DocumentFeatures.BM25_URL,
     DocumentFeatures.BM25_TITLE,

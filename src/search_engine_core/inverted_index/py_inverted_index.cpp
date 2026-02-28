@@ -1,12 +1,17 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
+#include <pybind11/stl_bind.h>
 
 #include "inverted_index.h"
+
+PYBIND11_MAKE_OPAQUE(std::unordered_map<int, std::vector<int>>);
 
 using namespace std;
 namespace py = pybind11;
 
 void bind_inverted_index(py::module_ &m) {
+    py::bind_map<unordered_map<int, vector<int>>>(m, "PostingMap");
+
     py::class_<PostingLists>(m, "PostingLists")
         .def(py::init<>())
         .def_readwrite("title", &PostingLists::title)
