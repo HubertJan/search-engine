@@ -99,7 +99,7 @@ class ModelEvaluator():
 
 
 if __name__ == "__main__":
-    model_path = Path(__file__).parents[1] / "ranking_model_pairwise_50.pth"
+    model_path = Path(__file__).parents[1] / "ranking_model_test.pth"
     ranking_model = LTRModel(len(DocumentFeatures))
     ranking_model.load_state_dict(torch.load(model_path, map_location=torch.device("cuda")))
 
