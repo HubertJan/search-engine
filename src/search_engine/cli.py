@@ -7,7 +7,7 @@ from pathlib import Path
 from prompt_toolkit import print_formatted_text, prompt
 from prompt_toolkit.completion import PathCompleter
 from prompt_toolkit.formatted_text import HTML
-from prompt_toolkit.shortcuts import radiolist_dialog, yes_no_dialog
+from prompt_toolkit.shortcuts import choice
 from prompt_toolkit.validation import Validator
 
 from search_engine.config import (
@@ -54,17 +54,14 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
     If the user builds from TSV, temp_build_dir is the path that was built
     and already copied into the private folder.
     """
-    source_type = radiolist_dialog(
-        title="Index source",
-        text="How would you like to provide the inverted index?",
-        values=[
+    source_type = choice(
+        message=HTML("<b>How would you like to provide the inverted index?</b>"),
+        options=[
             ("existing", "Select an existing index directory"),
             ("build", "Build from a TSV file"),
         ],
-    ).run()
-
-    if source_type is None:
-        raise KeyboardInterrupt
+        default="existing",
+    )
 
     if source_type == "existing":
         while True:
@@ -77,11 +74,14 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
                 break
             _print(f"<ansired>Not a directory: {index_path}</ansired>")
 
-        copy_to_private = yes_no_dialog(
-            title="Copy index",
-            text=f"Copy index to private folder (~/.search-engine/indexes/{profile_name})?",
-        ).run()
-        if copy_to_private or copy_to_private is None:
+        copy_to_private = choice(
+            message=HTML(
+                f"<b>Copy index to private folder</b> (~/.search-engine/indexes/{profile_name})?"
+            ),
+            options=[("yes", "Yes (copy)"), ("no", "No (symlink)")],
+            default="yes",
+        )
+        if copy_to_private == "yes":
             _print("<ansiyellow>Copying index...</ansiyellow>")
             copy_index(index_path, profile_name)
         else:
@@ -109,10 +109,11 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
     ).strip() or default_out
     out_path = Path(out_str).expanduser().resolve()
 
-    use_tiers = yes_no_dialog(
-        title="Tiered index",
-        text="Create multiple tiers for the index?",
-    ).run()
+    use_tiers = choice(
+        message=HTML("<b>Create multiple tiers for the index?</b>"),
+        options=[("no", "No"), ("yes", "Yes")],
+        default="no",
+    ) == "yes"
 
     percentiles: list[float] = []
     if use_tiers:
@@ -140,12 +141,13 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
 
 def _ask_ltr_models() -> tuple[list[str], str]:
     """Ask user about LTR models. Returns (ltr_models, active_ltr_model)."""
-    enable_ltr = yes_no_dialog(
-        title="Learning to Rank",
-        text="Enable Learning-to-Rank (LTR) model?",
-    ).run()
+    enable_ltr = choice(
+        message=HTML("<b>Enable Learning-to-Rank (LTR) model?</b>"),
+        options=[("no", "No"), ("yes", "Yes")],
+        default="no",
+    )
 
-    if not enable_ltr:
+    if enable_ltr != "yes":
         return [], ""
 
     models: list[str] = []
@@ -164,23 +166,22 @@ def _ask_ltr_models() -> tuple[list[str], str]:
             models.append(model_name)
         _print(f"<ansigreen>Added: {model_name}</ansigreen>")
 
-        add_more = yes_no_dialog(
-            title="Add another model?",
-            text="Would you like to add another LTR model?",
-        ).run()
-        if not add_more:
+        add_more = choice(
+            message=HTML("<b>Add another LTR model?</b>"),
+            options=[("no", "No"), ("yes", "Yes")],
+            default="no",
+        )
+        if add_more != "yes":
             break
 
     if len(models) == 1:
         active = models[0]
     else:
-        active = radiolist_dialog(
-            title="Select active LTR model",
-            text="Which model should be active?",
-            values=[(m, m) for m in models],
-        ).run()
-        if active is None:
-            active = models[0]
+        active = choice(
+            message=HTML("<b>Which model should be active?</b>"),
+            options=[(m, m) for m in models],
+            default=models[0],
+        )
 
     return models, active
 
@@ -278,23 +279,22 @@ def select_profile(config: Config) -> str | None:
 
     Returns the profile name, or None if a new profile should be created.
     """
-    choices = []
+    options: list[tuple[str | None, str]] = []
     last = config.last_profile
     if last and last in config.profiles:
-        choices.append((last, f"{last} (last used)"))
+        options.append((last, f"{last} (last used)"))
     for name in sorted(config.profiles):
         if name != last:
-            choices.append((name, name))
-    choices.append((None, "Create new profile"))
+            options.append((name, name))
+    options.append(("__new__", "Create new profile"))
 
-    result = radiolist_dialog(
-        title="Select profile",
-        text="Choose a profile to load:",
-        values=choices,
-        default=last if last in config.profiles else None,
-    ).run()
+    result = choice(
+        message=HTML("<b>Choose a profile to load:</b>"),
+        options=options,
+        default=last if last in config.profiles else "__new__",
+    )
 
-    return result
+    return None if result == "__new__" else result
 
 
 # ---------------------------------------------------------------------------
