@@ -126,6 +126,7 @@ class SearchRepl:
         if has_embeddings(profile):
             self._print("Loading embeddings...")
             self.embedder = load_embeddings(index_path, profile.embed_dim)
+            self.feature_extractor.embedder = self.embedder
         else:
             self.embedder = None
             self._print(

@@ -38,6 +38,26 @@ void bind_inverted_index(py::module_ &m) {
         .def_readwrite("body", &Document::body)
         .def_readwrite("title_tokens", &Document::title_tokens)
         .def_readwrite("body_tokens", &Document::body_tokens)
+        .def_property_readonly(
+            "title_token_count", [](const Document &d) { return d.title_tokens.size(); }
+        )
+        .def_property_readonly(
+            "body_token_count", [](const Document &d) { return d.body_tokens.size(); }
+        )
+        .def_property_readonly("title_stems", [](const Document &d) {
+            vector<string> stems;
+            stems.reserve(d.title_tokens.size());
+            for (const auto &t : d.title_tokens)
+                stems.push_back(t.stemmed);
+            return stems;
+        })
+        .def_property_readonly("body_stems", [](const Document &d) {
+            vector<string> stems;
+            stems.reserve(d.body_tokens.size());
+            for (const auto &t : d.body_tokens)
+                stems.push_back(t.stemmed);
+            return stems;
+        })
         .def("__repr__", [](const Document &d) {
             return "<Document id='" + d.id + "' url='" + d.url + "' title='" +
                    d.title.substr(0, 50) + "...'>";

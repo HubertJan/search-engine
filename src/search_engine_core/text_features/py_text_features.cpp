@@ -57,4 +57,39 @@ void bind_text_features(py::module_ &m) {
         py::arg("tokenized_texts"),
         "Return the number of query bigrams matched in each text"
     );
+
+    py::class_<TextFeatureResults>(m, "TextFeatureResults")
+        .def_readonly("bm25_url", &TextFeatureResults::bm25_url)
+        .def_readonly("bm25_title", &TextFeatureResults::bm25_title)
+        .def_readonly("bm25_body", &TextFeatureResults::bm25_body)
+        .def_readonly("num_matched_terms", &TextFeatureResults::num_matched_terms)
+        .def_readonly("frac_matched_terms", &TextFeatureResults::frac_matched_terms)
+        .def_readonly(
+            "first_occurrence_title", &TextFeatureResults::first_occurrence_title
+        )
+        .def_readonly("first_occurrence_body", &TextFeatureResults::first_occurrence_body)
+        .def_readonly("exact_phrase_match", &TextFeatureResults::exact_phrase_match)
+        .def_readonly("bigram_coverage", &TextFeatureResults::bigram_coverage)
+        .def_readonly("tfidf_cosine", &TextFeatureResults::tfidf_cosine);
+
+    m.def(
+        "compute_text_features",
+        [](const vector<string> &tokenized_query,
+           py::list docs,
+           const vector<vector<string>> &tokenized_urls,
+           double k1,
+           double b) {
+            vector<const Document *> ptrs;
+            ptrs.reserve(docs.size());
+            for (auto item : docs)
+                ptrs.push_back(&item.cast<Document &>());
+            return compute_text_features(tokenized_query, ptrs, tokenized_urls, k1, b);
+        },
+        py::arg("tokenized_query"),
+        py::arg("docs"),
+        py::arg("tokenized_urls"),
+        py::arg("k1") = 1.5,
+        py::arg("b") = 0.75,
+        "Compute all text features in a single batched call"
+    );
 }

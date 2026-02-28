@@ -192,3 +192,274 @@ vector<int> get_bigram_coverage(
 
     return result;
 }
+
+// Single-pass BM25 helper over stemmed-token vectors.
+// Collects tf + df in one pass, then scores in a lightweight second pass.
+// Also computes first_occurrence as a side effect when out_first_occ != nullptr.
+static void bm25_stemmed_tokens(
+    const unordered_set<string> &qset,
+    const vector<const Document *> &docs,
+    bool use_body, // false = title_tokens, true = body_tokens
+    int n,
+    double k1,
+    double b,
+    vector<double> &out_scores,
+    vector<double> *out_first_occ
+) {
+    vector<unordered_map<string, int>> tfs(n);
+    vector<int> lens(n);
+    long long total_len = 0;
+    unordered_map<string, int> df;
+
+    for (int i = 0; i < n; ++i) {
+        const auto &toks = use_body ? docs[i]->body_tokens : docs[i]->title_tokens;
+        lens[i] = static_cast<int>(toks.size());
+        total_len += lens[i];
+
+        unordered_set<string> seen;
+        bool found_first = false;
+        for (size_t j = 0; j < toks.size(); ++j) {
+            const string &s = toks[j].stemmed;
+            if (qset.count(s)) {
+                tfs[i][s]++;
+                if (seen.insert(s).second)
+                    df[s]++;
+                if (out_first_occ && !found_first) {
+                    (*out_first_occ)[i] = static_cast<double>(j) / toks.size();
+                    found_first = true;
+                }
+            }
+        }
+    }
+
+    double avg_dl = total_len > 0 ? static_cast<double>(total_len) / n : 0.0;
+    for (int i = 0; i < n; ++i) {
+        double score = 0.0;
+        for (const auto &e : tfs[i]) {
+            auto it = df.find(e.first);
+            if (it != df.end())
+                score += bm25_term_score(e.second, it->second, lens[i], n, avg_dl, k1, b);
+        }
+        out_scores[i] = score;
+    }
+}
+
+// Single-pass BM25 helper over plain string vectors (for URL tokens).
+static void bm25_string_tokens(
+    const unordered_set<string> &qset,
+    const vector<vector<string>> &token_lists,
+    int n,
+    double k1,
+    double b,
+    vector<double> &out_scores
+) {
+    vector<unordered_map<string, int>> tfs(n);
+    vector<int> lens(n);
+    long long total_len = 0;
+    unordered_map<string, int> df;
+
+    for (int i = 0; i < n; ++i) {
+        const auto &toks = token_lists[i];
+        lens[i] = static_cast<int>(toks.size());
+        total_len += lens[i];
+
+        unordered_set<string> seen;
+        for (const auto &s : toks) {
+            if (qset.count(s)) {
+                tfs[i][s]++;
+                if (seen.insert(s).second)
+                    df[s]++;
+            }
+        }
+    }
+
+    double avg_dl = total_len > 0 ? static_cast<double>(total_len) / n : 0.0;
+    for (int i = 0; i < n; ++i) {
+        double score = 0.0;
+        for (const auto &e : tfs[i]) {
+            auto it = df.find(e.first);
+            if (it != df.end())
+                score += bm25_term_score(e.second, it->second, lens[i], n, avg_dl, k1, b);
+        }
+        out_scores[i] = score;
+    }
+}
+
+TextFeatureResults compute_text_features(
+    const vector<string> &query,
+    const vector<const Document *> &docs,
+    const vector<vector<string>> &tokenized_urls,
+    double bm25_k1,
+    double bm25_b
+) {
+    int n = static_cast<int>(docs.size());
+    TextFeatureResults r;
+    r.bm25_url.assign(n, 0.0);
+    r.bm25_title.assign(n, 0.0);
+    r.bm25_body.assign(n, 0.0);
+    r.num_matched_terms.assign(n, 0);
+    r.frac_matched_terms.assign(n, 0.0);
+    r.first_occurrence_title.assign(n, -1.0);
+    r.first_occurrence_body.assign(n, -1.0);
+    r.exact_phrase_match.assign(n, 0);
+    r.bigram_coverage.assign(n, 0);
+    r.tfidf_cosine.assign(n, 0.0);
+
+    if (n == 0 || query.empty())
+        return r;
+
+    unordered_set<string> qset(query.begin(), query.end());
+    int qlen = static_cast<int>(query.size());
+
+    bm25_stemmed_tokens(
+        qset, docs, false, n, bm25_k1, bm25_b, r.bm25_title, &r.first_occurrence_title
+    );
+    bm25_stemmed_tokens(
+        qset, docs, true, n, bm25_k1, bm25_b, r.bm25_body, &r.first_occurrence_body
+    );
+
+    int url_n = static_cast<int>(tokenized_urls.size());
+    if (url_n >= n)
+        bm25_string_tokens(qset, tokenized_urls, n, bm25_k1, bm25_b, r.bm25_url);
+
+    // Combined title+body features: num_matched, frac_matched,
+    // exact_phrase_match, bigram_coverage.
+
+    unordered_set<string> query_bigrams;
+    for (size_t i = 0; i + 1 < query.size(); ++i)
+        query_bigrams.insert(query[i] + "\t" + query[i + 1]);
+
+    for (int i = 0; i < n; ++i) {
+        const auto &tt = docs[i]->title_tokens;
+        const auto &bt = docs[i]->body_tokens;
+        size_t combined_len = tt.size() + bt.size();
+
+        unordered_set<string> matched;
+        for (const auto &t : tt)
+            if (qset.count(t.stemmed))
+                matched.insert(t.stemmed);
+        for (const auto &t : bt)
+            if (qset.count(t.stemmed))
+                matched.insert(t.stemmed);
+        r.num_matched_terms[i] = static_cast<int>(matched.size());
+        r.frac_matched_terms[i] =
+            qlen > 0 ? static_cast<double>(matched.size()) / qlen : 0.0;
+
+        if (combined_len == 0)
+            continue;
+
+        // Pointer array for sequential access without copying strings.
+        vector<const string *> combined(combined_len);
+        for (size_t j = 0; j < tt.size(); ++j)
+            combined[j] = &tt[j].stemmed;
+        for (size_t j = 0; j < bt.size(); ++j)
+            combined[tt.size() + j] = &bt[j].stemmed;
+
+        if (qlen > 0 && static_cast<size_t>(qlen) <= combined_len) {
+            for (size_t j = 0; j + qlen <= combined_len; ++j) {
+                bool match = true;
+                for (int k = 0; k < qlen; ++k) {
+                    if (*combined[j + k] != query[k]) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    r.exact_phrase_match[i] = 1;
+                    break;
+                }
+            }
+        }
+
+        if (!query_bigrams.empty() && combined_len >= 2) {
+            unordered_set<string> doc_bigrams;
+            for (size_t j = 0; j + 1 < combined_len; ++j)
+                doc_bigrams.insert(*combined[j] + "\t" + *combined[j + 1]);
+            int count = 0;
+            for (const auto &bg : query_bigrams)
+                if (doc_bigrams.count(bg))
+                    count++;
+            r.bigram_coverage[i] = count;
+        }
+    }
+
+    // TF-IDF cosine similarity (sklearn-compatible: smooth IDF, L2-normalized vectors).
+    // Uses combined title+body tokens for each document.
+    {
+        // Build per-doc TF maps and global DF over ALL terms (not just query terms),
+        // so that document L2 norms are correct.
+        vector<unordered_map<string, int>> doc_tfs(n);
+        unordered_map<string, int> df;
+
+        for (int i = 0; i < n; ++i) {
+            const auto &tt = docs[i]->title_tokens;
+            const auto &bt = docs[i]->body_tokens;
+            unordered_set<string> seen_in_doc;
+            for (const auto &t : tt) {
+                doc_tfs[i][t.stemmed]++;
+                if (seen_in_doc.insert(t.stemmed).second)
+                    df[t.stemmed]++;
+            }
+            for (const auto &t : bt) {
+                doc_tfs[i][t.stemmed]++;
+                if (seen_in_doc.insert(t.stemmed).second)
+                    df[t.stemmed]++;
+            }
+        }
+
+        // Smooth IDF: log((1 + n) / (1 + df)) + 1  (sklearn default)
+        auto idf = [&](const string &term) -> double {
+            auto it = df.find(term);
+            int d = (it != df.end()) ? it->second : 0;
+            return log(static_cast<double>(1 + n) / static_cast<double>(1 + d)) + 1.0;
+        };
+
+        // Query TF map and its L2-normalized TF-IDF vector.
+        unordered_map<string, int> query_tf;
+        for (const auto &t : query)
+            query_tf[t]++;
+
+        // Query norm (over query vocabulary only; non-query terms contribute 0 to dot
+        // product, so only query terms matter for the numerator, but the query norm
+        // must include all unique query terms).
+        double query_norm_sq = 0.0;
+        for (const auto &e : query_tf) {
+            double w = e.second * idf(e.first);
+            query_norm_sq += w * w;
+        }
+        double query_norm = sqrt(query_norm_sq);
+
+        r.tfidf_cosine.resize(n, 0.0);
+
+        if (query_norm == 0.0) {
+            // Leave all similarities at 0 when the query is empty/OOV.
+        } else {
+            for (int i = 0; i < n; ++i) {
+                // Doc L2 norm over ALL terms in the doc.
+                double doc_norm_sq = 0.0;
+                for (const auto &e : doc_tfs[i]) {
+                    double w = e.second * idf(e.first);
+                    doc_norm_sq += w * w;
+                }
+                double doc_norm = sqrt(doc_norm_sq);
+                if (doc_norm == 0.0)
+                    continue;
+
+                // Dot product: only query terms can be non-zero on both sides.
+                double dot = 0.0;
+                for (const auto &e : query_tf) {
+                    auto it = doc_tfs[i].find(e.first);
+                    if (it == doc_tfs[i].end())
+                        continue;
+                    double qw = e.second * idf(e.first);
+                    double dw = it->second * idf(e.first);
+                    dot += qw * dw;
+                }
+
+                r.tfidf_cosine[i] = dot / (query_norm * doc_norm);
+            }
+        }
+    }
+
+    return r;
+}

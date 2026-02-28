@@ -38,13 +38,15 @@ def test_small_index_is_fast(benchmark, tmp_path: Path):
         "msmarco-docs-40M.tsv",
     ],
 )
-def test_benchmark_datasets_index_build(tmp_path: Path, tsv_name: str):
+def test_benchmark_datasets_index_build(benchmark, tmp_path: Path, tsv_name: str):
     tsv_path = BENCHMARK_DIR / tsv_name
-    result = build_tiered_index(
-        filename=str(tsv_path),
-        index_dir=str(tmp_path / f"index_{tsv_path.stem}"),
-        percentiles=[],
-        verbose=False,
+    result = benchmark(
+        lambda: build_tiered_index(
+            filename=str(tsv_path),
+            index_dir=str(tmp_path / f"index_{tsv_path.stem}"),
+            percentiles=[],
+            verbose=False,
+        )
     )
     assert result is not None
     assert result.num_documents > 0

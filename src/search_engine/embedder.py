@@ -1,15 +1,15 @@
 import csv
-from enum import StrEnum
 import math
-import numpy as np
 import os
-import pandas as pd
+from enum import StrEnum
 from pathlib import Path
+
+import numpy as np
 import torch
+from sentence_transformers import SentenceTransformer
 from tqdm import tqdm
 
-from sentence_transformers import SentenceTransformer
-from search_engine_core import InvertedIndex, Document
+from search_engine_core import Document, InvertedIndex
 
 
 class EmbeddingModel(StrEnum):
@@ -43,7 +43,6 @@ class Embedder:
         )
         return self._index_embeddings
 
-
     def get_doc_embedding(self, doc_idx: int) -> np.ndarray:
         assert getattr(self, "_index_embeddings", None) is not None, (
             "Emeddings are not loaded into memory."
@@ -51,7 +50,6 @@ class Embedder:
         if doc_idx < 0 or doc_idx >= self._index_embeddings.shape[0]:
             raise IndexError(f"Index {doc_idx} out of range.")
         return self._index_embeddings[doc_idx]
-
 
     def search(self, query: str, num_results: int) -> list[int]:
         assert getattr(self, "_index_embeddings", None) is not None, (
@@ -65,11 +63,8 @@ class Embedder:
 
         return top_idxs.tolist()
 
-
     def get_embedding(self, texts: str) -> np.ndarray:
-        assert getattr(self, "model", None) is not None, (
-            "Embedding model not loaded."
-        )
+        assert getattr(self, "model", None) is not None, "Embedding model not loaded."
         embedding = self.model.encode(
             [texts], convert_to_numpy=True, normalize_embeddings=True
         )
@@ -77,23 +72,22 @@ class Embedder:
             return embedding[0, : self.embed_dim]
         return embedding[0]
 
-
     def get_embeddings(self, texts: list[str]) -> np.ndarray:
-        assert getattr(self, "model", None) is not None, (
-            "Embedding model not loaded."
-        )
+        assert getattr(self, "model", None) is not None, "Embedding model not loaded."
         all_embeddings = []
-        for i in range(0, len(texts), self.batch_size):
+        for i in tqdm(range(0, len(texts), self.batch_size), desc="Encoding Texts"):
             batch_texts = texts[i : i + self.batch_size]
             batch_embeddings = self.model.encode(
-                batch_texts, convert_to_numpy=True, normalize_embeddings=True
+                batch_texts,
+                convert_to_numpy=True,
+                normalize_embeddings=True,
+                batch_size=self.batch_size,
             )
             if self.embed_dim:
                 batch_embeddings = batch_embeddings[:, : self.embed_dim]
             all_embeddings.append(batch_embeddings)
 
         return np.vstack(all_embeddings)
-
 
     def load_embeddings_to_memory(self, index_path: Path) -> None:
         embeddings_path = os.path.join(index_path, "embeddings.bin")
@@ -108,12 +102,11 @@ class Embedder:
             shape=(num_vectors, self.embed_dim),
         ).copy()
 
-
     def create_embeddings_for_index(
         self,
         index_path: Path,
         out_path: Path | None = None,
-        stream_to_binary: bool = True
+        stream_to_binary: bool = True,
     ):
         def stream_documents(inverted_index: InvertedIndex):
             for doc_idx in range(inverted_index.num_documents):
@@ -142,7 +135,7 @@ class Embedder:
                 for texts in tqdm(
                     batch_iter(stream_documents(inverted_index)),
                     total=math.ceil(inverted_index.num_documents / self.batch_size),
-                    desc="Building Embeddings"
+                    desc="Building Embeddings",
                 ):
                     emb = self.get_embeddings(texts)
                     emb = np.ascontiguousarray(emb, dtype=self.dtype)
@@ -155,7 +148,7 @@ class Embedder:
             for texts in tqdm(
                 batch_iter(stream_documents(inverted_index)),
                 total=math.ceil(inverted_index.num_documents / self.batch_size),
-                desc="Building Embeddings"
+                desc="Building Embeddings",
             ):
                 emb = self.get_embeddings(texts)
                 emb = np.asarray(emb, dtype=self.dtype)
@@ -164,6 +157,13 @@ class Embedder:
             all_embeddings = np.vstack(all_embeddings)
             np.save(embeddings_path, all_embeddings)
 
+    def has_index_embeddings(self) -> bool:
+        return getattr(self, "_index_embeddings", None) is not None
+
+    def get_similarities_by_idx(self, query: str, doc_idxs: list[int]) -> np.ndarray:
+        query_emb = self.get_embedding(query)
+        doc_embs = self._index_embeddings[doc_idxs]
+        return doc_embs @ query_emb
 
     def get_similarities(self, query: str, docs: list[Document]) -> np.ndarray:
         texts = [f"{doc.title}\n\n{doc.body}" for doc in docs]

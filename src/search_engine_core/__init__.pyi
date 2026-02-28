@@ -54,6 +54,15 @@ class Document:
     title_tokens: list[StemmedToken]
     body_tokens: list[StemmedToken]
 
+    @property
+    def title_token_count(self) -> int: ...
+    @property
+    def body_token_count(self) -> int: ...
+    @property
+    def title_stems(self) -> list[str]: ...
+    @property
+    def body_stems(self) -> list[str]: ...
+
     def __init__(
         self,
         id: str,
@@ -91,6 +100,26 @@ class Snippeter:
     ) -> None: ...
     def __repr__(self) -> str: ...
     def get_highlighted_snippet(self, input: str, input_tokens: list[StemmedToken]) -> str: ...
+
+class TextFeatureResults:
+    bm25_url: list[float]
+    bm25_title: list[float]
+    bm25_body: list[float]
+    num_matched_terms: list[int]
+    frac_matched_terms: list[float]
+    first_occurrence_title: list[float]
+    first_occurrence_body: list[float]
+    exact_phrase_match: list[int]
+    bigram_coverage: list[int]
+    tfidf_cosine: list[float]
+
+def compute_text_features(
+    tokenized_query: list[str],
+    docs: list[Document],
+    tokenized_urls: list[list[str]],
+    k1: float = 1.5,
+    b: float = 0.75,
+) -> TextFeatureResults: ...
 
 def get_bm25_scores(
     tokenized_query: list[str],

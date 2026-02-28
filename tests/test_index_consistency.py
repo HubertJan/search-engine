@@ -19,9 +19,7 @@ def _find_tier_for_document(index: InvertedIndex, doc_id: int) -> int | None:
     doc = index.get_document(doc_id)
     if doc is None:
         return None
-    tokens = [t.stemmed for t in doc.title_tokens] + [
-        t.stemmed for t in doc.body_tokens
-    ]
+    tokens = doc.title_stems + doc.body_stems
     seen: set[str] = set()
     for token in tokens:
         if token in seen:
@@ -49,9 +47,7 @@ def _check_document_posting_consistency(index: InvertedIndex, doc_id: int) -> No
         raise AssertionError(
             f"Document {doc_id} has no tier: none of its tokens appear in any tier's postings"
         )
-    tokens = [t.stemmed for t in doc.title_tokens] + [
-        t.stemmed for t in doc.body_tokens
-    ]
+    tokens = doc.title_stems + doc.body_stems
     seen: set[str] = set()
     for token in tokens:
         if token in seen:
