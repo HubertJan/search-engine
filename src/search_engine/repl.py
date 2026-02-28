@@ -39,6 +39,7 @@ HELP_TEXT = """\
   <ansicyan>:set ltr_model &lt;name|off&gt;</ansicyan>    Active LTR model (or 'off' to disable; no value to list)
   <ansicyan>:set embed_dim &lt;n&gt;</ansicyan>           Embedding dimension (profile saved; reload to apply)
   <ansicyan>:set embed_results &lt;n&gt;</ansicyan>       Pre-ranking result count
+  <ansicyan>:set min_candidates &lt;n&gt;</ansicyan>        Minimum candidate pool size for LTR re-ranking
   <ansicyan>:set detailed_results &lt;true|false&gt;</ansicyan>  Show retrieval source per result in hybrid mode
   <ansicyan>:add model &lt;path&gt;</ansicyan>             Add a new LTR model
   <ansicyan>:settings</ansicyan>                     Show current settings
@@ -59,7 +60,7 @@ COMMAND_WORDS = [
     ":exit",
 ]
 
-SET_OPTIONS = ["num_results", "search_mode", "ltr_model", "embed_dim", "embed_results", "detailed_results"]
+SET_OPTIONS = ["num_results", "search_mode", "ltr_model", "embed_dim", "embed_results", "min_candidates", "detailed_results"]
 PROFILE_SUBCOMMANDS = ["new", "switch", "list"]
 
 
@@ -252,6 +253,7 @@ class SearchRepl:
                 ltr_device=self.ltr_device,
                 feature_extractor=self.feature_extractor if self.ltr_model else None,
                 detailed_results=profile.detailed_results,
+                min_candidates=profile.min_candidates,
             )
             elapsed = time.perf_counter() - start
         except Exception as e:
@@ -321,6 +323,7 @@ class SearchRepl:
             self._print(f"  LTR models:     {', '.join(escape(m) for m in p.ltr_models)}")
         emb_state = "loaded" if self.embedder is not None else "not loaded"
         self._print(f"  Embeddings:     {emb_state}")
+        self._print(f"  min_candidates: {p.min_candidates}")
         self._print(f"  detailed_results: {p.detailed_results}")
 
     def _list_ltr_models(self) -> None:
@@ -420,6 +423,17 @@ class SearchRepl:
                 return
             profile.embed_results = n
             self._print(f"embed_results set to <ansigreen>{n}</ansigreen>")
+
+        elif key == "min_candidates":
+            try:
+                n = int(value)
+                if n < 1:
+                    raise ValueError
+            except ValueError:
+                self._print("<ansired>min_candidates must be a positive integer</ansired>")
+                return
+            profile.min_candidates = n
+            self._print(f"min_candidates set to <ansigreen>{n}</ansigreen>")
 
         elif key == "detailed_results":
             if value in ("true", "on", "1"):

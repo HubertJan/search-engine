@@ -138,6 +138,7 @@ def search(
     ltr_device: torch.device | None = None,
     feature_extractor: FeatureExtractor | None = None,
     detailed_results: bool = False,
+    min_candidates: int = 100,
 ) -> SearchResponse:
     """Search the index and return ranked results.
 
@@ -190,7 +191,7 @@ def search(
     parsed_query = parse_query(text_query)
     snippeter = Snippeter(collect_search_terms(parsed_query))
     if ltr_model is not None:
-        num_candidates = max(1000, pre_ranking_results, num_results)
+        num_candidates = max(min_candidates, pre_ranking_results, num_results)
     else:
         num_candidates = num_results
 
@@ -233,20 +234,17 @@ def search(
         doc_idxs = embedder.search(text_query, num_candidates)
 
     if ltr_model is not None:
-        features = (
-            feature_extractor.get_feature_tensor(
+        doc_idxs = doc_idxs[:num_candidates]
+        if doc_idxs:
+            features = feature_extractor.get_feature_tensor(
                 query=text_query,
                 doc_idxs=doc_idxs,
                 inverted_index=inverted_index,
-            )
-            .unsqueeze(0)
-            .to(ltr_device)
-        )
-        with torch.no_grad():
-            scores = ltr_model(features).squeeze(0).squeeze(-1)
-            ranked = torch.argsort(scores, descending=True)
-            doc_idxs = [doc_idxs[i] for i in ranked]
-        print("LTR model completed")
+            ).unsqueeze(0).to(ltr_device)
+            with torch.no_grad():
+                scores = ltr_model(features).squeeze(0).squeeze(-1)
+                ranked = torch.argsort(scores, descending=True)
+                doc_idxs = [doc_idxs[i] for i in ranked]
     top_doc_idxs = doc_idxs[: min(num_results, len(doc_idxs))]
     top_docs = [inverted_index.get_document(idx) for idx in top_doc_idxs]
 

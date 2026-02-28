@@ -38,6 +38,7 @@ class Profile:
     index_link_mode: IndexLinkMode = IndexLinkMode.COPY
     index_hash: str = ""
     detailed_results: bool = False
+    min_candidates: int = 100
 
     def to_dict(self) -> dict:
         return {
@@ -51,6 +52,7 @@ class Profile:
             "index_link_mode": self.index_link_mode,
             "index_hash": self.index_hash,
             "detailed_results": self.detailed_results,
+            "min_candidates": self.min_candidates,
         }
 
     @classmethod
@@ -66,6 +68,7 @@ class Profile:
             index_link_mode=IndexLinkMode(data.get("index_link_mode", "copy")),
             index_hash=data.get("index_hash", ""),
             detailed_results=data.get("detailed_results", False),
+            min_candidates=data.get("min_candidates", 100),
         )
 
 
@@ -113,6 +116,7 @@ def save_config(config: Config) -> None:
         lines.append(f'index_link_mode = "{profile.index_link_mode}"')
         lines.append(f'index_hash = "{profile.index_hash}"')
         lines.append(f"detailed_results = {str(profile.detailed_results).lower()}")
+        lines.append(f"min_candidates = {profile.min_candidates}")
         lines.append("")
     CONFIG_FILE.write_text("\n".join(lines))
 
