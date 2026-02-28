@@ -41,6 +41,7 @@ HELP_TEXT = """\
   <ansicyan>:set embed_results &lt;n&gt;</ansicyan>       Pre-ranking result count
   <ansicyan>:set min_candidates &lt;n&gt;</ansicyan>        Minimum candidate pool size for LTR re-ranking
   <ansicyan>:set detailed_results &lt;true|false&gt;</ansicyan>  Show retrieval source per result in hybrid mode
+  <ansicyan>:set show_feature_relevance &lt;true|false&gt;</ansicyan>  Show top-3 LRP feature contributions per result (requires LTR model)
   <ansicyan>:add model &lt;path&gt;</ansicyan>             Add a new LTR model
   <ansicyan>:settings</ansicyan>                     Show current settings
   <ansicyan>:profile new</ansicyan>                  Create a new profile
@@ -60,7 +61,7 @@ COMMAND_WORDS = [
     ":exit",
 ]
 
-SET_OPTIONS = ["num_results", "search_mode", "ltr_model", "embed_dim", "embed_results", "min_candidates", "detailed_results"]
+SET_OPTIONS = ["num_results", "search_mode", "ltr_model", "embed_dim", "embed_results", "min_candidates", "detailed_results", "show_feature_relevance"]
 PROFILE_SUBCOMMANDS = ["new", "switch", "list"]
 
 
@@ -254,6 +255,7 @@ class SearchRepl:
                 feature_extractor=self.feature_extractor if self.ltr_model else None,
                 detailed_results=profile.detailed_results,
                 min_candidates=profile.min_candidates,
+                show_feature_relevance=profile.show_feature_relevance and self.ltr_model is not None,
             )
             elapsed = time.perf_counter() - start
         except Exception as e:
@@ -284,6 +286,11 @@ class SearchRepl:
             self._print(f"      Snippet: {snippet}")
             if profile.detailed_results and response.actual_mode == SearchMode.HYBRID and r.source is not None:
                 self._print(f"      Source:  {r.source}")
+            if r.top_features:
+                parts = ", ".join(
+                    f"{name} ({pct:.1f}%)" for name, pct in r.top_features
+                )
+                self._print(f"      Top features: {parts}")
             self._print("")
 
     def _handle_command(self, text: str) -> str | None:
@@ -325,6 +332,7 @@ class SearchRepl:
         self._print(f"  Embeddings:     {emb_state}")
         self._print(f"  min_candidates: {p.min_candidates}")
         self._print(f"  detailed_results: {p.detailed_results}")
+        self._print(f"  show_feature_relevance: {p.show_feature_relevance}")
 
     def _list_ltr_models(self) -> None:
         profile = self.profile
@@ -444,6 +452,17 @@ class SearchRepl:
                 self._print("detailed_results set to <ansigreen>false</ansigreen>")
             else:
                 self._print("<ansired>detailed_results must be 'true' or 'false'</ansired>")
+                return
+
+        elif key == "show_feature_relevance":
+            if value in ("true", "on", "1"):
+                profile.show_feature_relevance = True
+                self._print("show_feature_relevance set to <ansigreen>true</ansigreen>")
+            elif value in ("false", "off", "0"):
+                profile.show_feature_relevance = False
+                self._print("show_feature_relevance set to <ansigreen>false</ansigreen>")
+            else:
+                self._print("<ansired>show_feature_relevance must be 'true' or 'false'</ansired>")
                 return
 
         else:

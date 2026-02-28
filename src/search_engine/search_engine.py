@@ -8,7 +8,13 @@ import torch
 
 from search_engine.config import SearchMode
 from search_engine.embedder import Embedder, EmbeddingModel
-from search_engine.ltr import DocumentFeatures, FeatureExtractor, LTRModel
+from search_engine.ltr import (
+    DocumentFeatures,
+    FEATURE_DISPLAY_NAMES,
+    FeatureExtractor,
+    LTRModel,
+    compute_feature_relevance,
+)
 from search_engine.query_parser import (
     Node,
     NotNode,
@@ -61,6 +67,7 @@ class SearchResult:
     title: str
     snippet: str
     source: ResultSource | None = None
+    top_features: list[tuple[str, float]] | None = None
 
 
 @dataclass
@@ -139,6 +146,7 @@ def search(
     feature_extractor: FeatureExtractor | None = None,
     detailed_results: bool = False,
     min_candidates: int = 100,
+    show_feature_relevance: bool = False,
 ) -> SearchResponse:
     """Search the index and return ranked results.
 
@@ -173,6 +181,10 @@ def search(
         When ``True`` and the actual search mode is hybrid, each
         ``SearchResult`` is annotated with its retrieval origin
         (``boolean``, ``embedding``, or ``both``).
+    show_feature_relevance:
+        When ``True`` and an LTR model is active, compute LRP attributions
+        and attach the top-3 most relevant features (with their percentage
+        share of total absolute relevance) to each ``SearchResult``.
     """
     if search_mode == SearchMode.EMBEDDING and embedder is None:
         raise ValueError("search_mode='embedding' requires an Embedder")
@@ -229,6 +241,7 @@ def search(
     else:
         doc_idxs = embedder.search(text_query, num_candidates)
 
+    doc_relevance_map: dict[int, list[tuple[str, float]]] = {}
     if ltr_model is not None:
         doc_idxs = doc_idxs[:num_candidates]
         if doc_idxs:
@@ -241,10 +254,32 @@ def search(
                 .unsqueeze(0)
                 .to(ltr_device)
             )
-            with torch.no_grad():
-                scores = ltr_model(features).squeeze(0).squeeze(-1)
-                ranked = torch.argsort(scores, descending=True)
-                doc_idxs = [doc_idxs[i] for i in ranked]
+            if show_feature_relevance:
+                output, relevance = compute_feature_relevance(ltr_model, features)
+                scores = output.squeeze(0).squeeze(-1)
+                # relevance shape: (1, num_docs, num_features) -> (num_docs, num_features)
+                rel_per_doc = relevance.squeeze(0)
+                feature_names = [
+                    FEATURE_DISPLAY_NAMES[f] for f in feature_extractor.doc_features
+                ]
+                for i, doc_idx in enumerate(doc_idxs):
+                    doc_rel = rel_per_doc[i].abs()
+                    total = doc_rel.sum().item()
+                    if total > 0:
+                        pct = (doc_rel / total * 100).tolist()
+                    else:
+                        pct = [0.0] * len(feature_names)
+                    top3_indices = sorted(
+                        range(len(feature_names)), key=lambda j: pct[j], reverse=True
+                    )[:3]
+                    doc_relevance_map[doc_idx] = [
+                        (feature_names[j], pct[j]) for j in top3_indices
+                    ]
+            else:
+                with torch.no_grad():
+                    scores = ltr_model(features).squeeze(0).squeeze(-1)
+            ranked = torch.argsort(scores, descending=True)
+            doc_idxs = [doc_idxs[i] for i in ranked]
     top_doc_idxs = doc_idxs[: min(num_results, len(doc_idxs))]
     top_docs = [inverted_index.get_document(idx) for idx in top_doc_idxs]
 
@@ -269,6 +304,7 @@ def search(
                 title=snippeter.get_highlighted_snippet(doc.title, doc.title_tokens),
                 snippet=snippeter.get_highlighted_snippet(doc.body, doc.body_tokens),
                 source=source_map.get(top_doc_idxs[i]),
+                top_features=doc_relevance_map.get(top_doc_idxs[i]),
             )
             for i, doc in enumerate(top_docs)
         ],

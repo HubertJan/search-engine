@@ -39,6 +39,7 @@ class Profile:
     index_hash: str = ""
     detailed_results: bool = False
     min_candidates: int = 100
+    show_feature_relevance: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -53,6 +54,7 @@ class Profile:
             "index_hash": self.index_hash,
             "detailed_results": self.detailed_results,
             "min_candidates": self.min_candidates,
+            "show_feature_relevance": self.show_feature_relevance,
         }
 
     @classmethod
@@ -69,6 +71,7 @@ class Profile:
             index_hash=data.get("index_hash", ""),
             detailed_results=data.get("detailed_results", False),
             min_candidates=data.get("min_candidates", 100),
+            show_feature_relevance=data.get("show_feature_relevance", False),
         )
 
 
@@ -117,6 +120,7 @@ def save_config(config: Config) -> None:
         lines.append(f'index_hash = "{profile.index_hash}"')
         lines.append(f"detailed_results = {str(profile.detailed_results).lower()}")
         lines.append(f"min_candidates = {profile.min_candidates}")
+        lines.append(f"show_feature_relevance = {str(profile.show_feature_relevance).lower()}")
         lines.append("")
     CONFIG_FILE.write_text("\n".join(lines))
 

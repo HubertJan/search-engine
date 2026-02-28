@@ -1,6 +1,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
+from heapq import merge as heapq_merge
 from typing import NewType, Self
 
 from search_engine.query_parser import AndNode, Node, NotNode, OrNode, TextNode
@@ -10,6 +11,18 @@ DocumentIndex = NewType("DocumentIndex", int)
 TitlePosition = NewType("TitlePosition", int)
 BodyPosition = NewType("BodyPosition", int)
 Token = NewType("Token", str)
+
+
+def _merge_unique(a: list, b: list) -> list:
+    """Merge two sorted lists into a sorted list with duplicates removed."""
+    merged = list(heapq_merge(a, b))
+    if not merged:
+        return merged
+    result = [merged[0]]
+    for v in merged[1:]:
+        if v != result[-1]:
+            result.append(v)
+    return result
 
 
 @dataclass
@@ -50,7 +63,13 @@ class DocumentSet:
         self.tier = tier
 
     @classmethod
-    def from_text(cls, text: str, inverted_index: InvertedIndex, tier: int) -> Self:
+    def from_text(
+        cls,
+        text: str,
+        inverted_index: InvertedIndex,
+        tier: int,
+        candidate_docs: set | None = None,
+    ) -> Self:
         tokens = [token.stemmed for token in Tokenizer().tokenize(text)]
         if len(tokens) == 1:
             token = tokens[0]
@@ -58,12 +77,17 @@ class DocumentSet:
                 return cls(inverted_index=inverted_index)
             postings = defaultdict(lambda: ([], []))
             posting_lists = inverted_index.get_postings(token, tier)
-            for doc_idx, positions in posting_lists.title.items():
-                for pos in positions:
-                    postings[doc_idx][DocumentField.TITLE.to_int()].append(pos)
-            for doc_idx, positions in posting_lists.body.items():
-                for pos in positions:
-                    postings[doc_idx][DocumentField.BODY.to_int()].append(pos)
+            if candidate_docs is not None:
+                for doc_idx in candidate_docs:
+                    if doc_idx in posting_lists.title:
+                        postings[doc_idx][0].extend(posting_lists.title[doc_idx])
+                    if doc_idx in posting_lists.body:
+                        postings[doc_idx][1].extend(posting_lists.body[doc_idx])
+            else:
+                for doc_idx, positions in posting_lists.title.items():
+                    postings[doc_idx][0].extend(positions)
+                for doc_idx, positions in posting_lists.body.items():
+                    postings[doc_idx][1].extend(positions)
             return cls(documents=postings, inverted_index=inverted_index)
         else:
             if not all(inverted_index.contains(token, tier) for token in tokens):
@@ -75,14 +99,13 @@ class DocumentSet:
                 posting_cache.title_postings[token] = posting_lists.title
                 posting_cache.body_postings[token] = posting_lists.body
 
-            doc_idxs = {
-                doc
-                for token in tokens
-                for doc in (
-                    list(posting_cache.body_postings[token].keys())
-                    + list(posting_cache.title_postings[token].keys())
-                )
-            }
+            title_sets = [set(posting_cache.title_postings[t].keys()) for t in tokens]
+            body_sets = [set(posting_cache.body_postings[t].keys()) for t in tokens]
+            if not title_sets:
+                return cls(inverted_index=inverted_index)
+            doc_idxs = set.intersection(*title_sets) | set.intersection(*body_sets)
+            if candidate_docs is not None:
+                doc_idxs &= candidate_docs
             postings = defaultdict(lambda: ([], []))
             for doc_idx in doc_idxs:
                 for field, doc_postings in [
@@ -122,8 +145,8 @@ class DocumentSet:
             first_positions_title, first_positions_body = self.documents[doc_idx]
             second_positions_title, second_positions_body = other.documents[doc_idx]
             all_matched_postings[doc_idx] = (
-                sorted(first_positions_title + second_positions_title),
-                sorted(first_positions_body + second_positions_body),
+                list(heapq_merge(first_positions_title, second_positions_title)),
+                list(heapq_merge(first_positions_body, second_positions_body)),
             )
 
         additional_documents: defaultdict[
@@ -136,18 +159,14 @@ class DocumentSet:
             for doc_idx in documents.keys():
                 # If already matched by intersection, skip
                 if doc_idx in all_matched_postings:
-                    break
+                    continue
 
                 for exclusion_set in exclusion_sets:
                     if doc_idx in exclusion_set:
                         continue
                     additional_documents[doc_idx] = (
-                        sorted(
-                            additional_documents[doc_idx][0] + documents[doc_idx][0]
-                        ),
-                        sorted(
-                            additional_documents[doc_idx][1] + documents[doc_idx][1]
-                        ),
+                        list(heapq_merge(additional_documents[doc_idx][0], documents[doc_idx][0])),
+                        list(heapq_merge(additional_documents[doc_idx][1], documents[doc_idx][1])),
                     )
                     break
 
@@ -174,12 +193,8 @@ class DocumentSet:
             if doc_idx in all_matched_postings:
                 existing_title, existing_body = all_matched_postings[doc_idx]
                 all_matched_postings[doc_idx] = (
-                    sorted(
-                        set(existing_title + title_positions),
-                    ),
-                    sorted(
-                        set(existing_body + body_positions),
-                    ),
+                    _merge_unique(existing_title, title_positions),
+                    _merge_unique(existing_body, body_positions),
                 )
             else:
                 all_matched_postings[doc_idx] = (
@@ -213,24 +228,43 @@ class DocumentSet:
 
 
 def _search_single_index(
-    inverted_index: InvertedIndex, query: Node, tier: int
+    inverted_index: InvertedIndex,
+    query: Node,
+    tier: int,
+    candidate_docs: set | None = None,
 ) -> DocumentSet:
     match query:
         case AndNode(first_term=first_node, second_term=second_node):
-            first_postings = _search_single_index(inverted_index, first_node, tier)
-            second_postings = _search_single_index(inverted_index, second_node, tier)
+            first_postings = _search_single_index(
+                inverted_index, first_node, tier, candidate_docs
+            )
+            if not first_postings.documents and not first_postings.exclusion_sets:
+                return first_postings
+            if not first_postings.exclusion_sets:
+                right_candidates = set(first_postings.documents.keys())
+            else:
+                right_candidates = candidate_docs
+            second_postings = _search_single_index(
+                inverted_index, second_node, tier, right_candidates
+            )
             return first_postings.intersect(second_postings)
 
         case OrNode(first_term=first_node, second_term=second_node):
-            first_postings = _search_single_index(inverted_index, first_node, tier)
-            second_postings = _search_single_index(inverted_index, second_node, tier)
+            first_postings = _search_single_index(
+                inverted_index, first_node, tier, candidate_docs
+            )
+            second_postings = _search_single_index(
+                inverted_index, second_node, tier, candidate_docs
+            )
             return first_postings.union(second_postings)
 
         case TextNode(text=text):
-            return DocumentSet.from_text(text, inverted_index, tier)
+            return DocumentSet.from_text(text, inverted_index, tier, candidate_docs)
 
         case NotNode(node=inner_node):
-            inner_postings = _search_single_index(inverted_index, inner_node, tier)
+            inner_postings = _search_single_index(
+                inverted_index, inner_node, tier, candidate_docs
+            )
             return DocumentSet(
                 documents={},
                 exclusion_sets=[set(inner_postings.documents.keys())],
