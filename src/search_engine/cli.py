@@ -21,9 +21,8 @@ from search_engine.config import (
     load_config,
     save_config,
 )
-from search_engine.ltr import DocumentFeatures
 from search_engine.repl import SearchRepl
-from search_engine.search_engine import SearchEngine
+from search_engine.search_engine import build_index as _build_index
 
 
 def _print(html_str: str) -> None:
@@ -123,8 +122,7 @@ def _ask_index(profile_name: str) -> tuple[str, Path | None]:
         percentiles = [float(p.strip()) for p in pct_str.split(",") if p.strip()]
 
     _print("<ansiyellow>Building index (this may take a while)...</ansiyellow>")
-    engine = SearchEngine(doc_features=DocumentFeatures)
-    build_result = engine.build_index(
+    build_result = _build_index(
         tsv_path=tsv_path,
         out_path=out_path,
         tier_percentiles=percentiles,

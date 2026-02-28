@@ -7,7 +7,7 @@ from pathlib import Path
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
-from prompt_toolkit.formatted_text import HTML
+from prompt_toolkit.formatted_text import HTML, FormattedText
 from prompt_toolkit.history import FileHistory
 
 from search_engine.config import (
@@ -20,15 +20,23 @@ from search_engine.config import (
     has_embeddings,
     save_config,
 )
-from search_engine.ltr import DocumentFeatures
-from search_engine.search_engine import SearchEngine
+from search_engine.embedder import Embedder
+from search_engine.ltr import DocumentFeatures, FeatureExtractor, LTRModel
+from search_engine.search_engine import (
+    SearchResult,
+    load_embeddings,
+    load_index,
+    load_ltr_model,
+    search,
+)
+from search_engine_core import InvertedIndex
 
 HELP_TEXT = """\
 <b>Available commands:</b>
   <ansicyan>:set num_results &lt;n&gt;</ansicyan>         Number of results to display
   <ansicyan>:set search_mode &lt;mode&gt;</ansicyan>      Search mode: boolean | embedding
   <ansicyan>:set ltr_model &lt;name|off&gt;</ansicyan>    Active LTR model (or 'off' to disable)
-  <ansicyan>:set embed_dim &lt;n&gt;</ansicyan>           Embedding dimension
+  <ansicyan>:set embed_dim &lt;n&gt;</ansicyan>           Embedding dimension (profile saved; reload to apply)
   <ansicyan>:set embed_results &lt;n&gt;</ansicyan>       Pre-ranking result count
   <ansicyan>:add model &lt;path&gt;</ansicyan>             Add a new LTR model
   <ansicyan>:settings</ansicyan>                     Show current settings
@@ -89,49 +97,56 @@ class SearchRepl:
         self.profile_name = profile_name
         self.on_profile_new = on_profile_new
         self.on_profile_switch = on_profile_switch
-        self.engine: SearchEngine | None = None
-        self.ltr_available = False
+
+        self.inverted_index: InvertedIndex | None = None
+        self.embedder: Embedder | None = None
+        self.ltr_model: LTRModel | None = None
+        self.ltr_device = None
+        self.feature_extractor: FeatureExtractor = FeatureExtractor(
+            doc_features=list(DocumentFeatures)
+        )
 
     @property
     def profile(self) -> Profile:
         return self.config.profiles[self.profile_name]
 
-    def _build_engine(self) -> None:
+    def _load_resources(self) -> None:
         profile = self.profile
-        self.engine = SearchEngine(
-            num_results=profile.num_results,
-            pre_ranking_results=profile.embed_results,
-            embed_dim=profile.embed_dim,
-            doc_features=DocumentFeatures,
-        )
         index_path = get_index_path(profile)
+
         self._print(f"Loading index from <ansiyellow>{escape(str(index_path))}</ansiyellow> ...")
-        self.engine.load_index(index_path)
+        self.inverted_index = load_index(index_path)
         self._print(
-            f"Total documents: <ansigreen>{self.engine.inverted_index.num_documents}</ansigreen>"
+            f"Total documents: <ansigreen>{self.inverted_index.num_documents}</ansigreen>"
         )
 
-        self.ltr_available = False
-        if profile.active_ltr_model:
-            model_path = get_model_path(profile.active_ltr_model)
-            if model_path.exists():
-                self.engine.load_ranking_model(model_path)
-                self.ltr_available = True
-                self._print(
-                    f"Loaded LTR model: <ansigreen>{escape(profile.active_ltr_model)}</ansigreen> "
-                    f"(device: {self.engine.device})"
-                )
-            else:
-                self._print(
-                    f"<ansiyellow>Warning: LTR model {escape(profile.active_ltr_model)} "
-                    f"not found, LTR disabled</ansiyellow>"
-                )
-
-        if not has_embeddings(profile):
+        if has_embeddings(profile):
+            self._print("Loading embeddings...")
+            self.embedder = load_embeddings(index_path, profile.embed_dim)
+        else:
+            self.embedder = None
             self._print(
                 "<ansiyellow>Warning: embeddings.bin not found, "
                 "embedding search not available</ansiyellow>"
             )
+
+        self.ltr_model = None
+        self.ltr_device = None
+        if profile.active_ltr_model:
+            model_path = get_model_path(profile.active_ltr_model)
+            if model_path.exists():
+                self.ltr_model, self.ltr_device = load_ltr_model(
+                    model_path, DocumentFeatures
+                )
+                self._print(
+                    f"Loaded LTR model: <ansigreen>{escape(profile.active_ltr_model)}</ansigreen>"
+                    f" (device: {self.ltr_device})"
+                )
+            else:
+                self._print(
+                    f"<ansiyellow>Warning: LTR model {escape(profile.active_ltr_model)}"
+                    f" not found, LTR disabled</ansiyellow>"
+                )
 
     def _print(self, html_str: str) -> None:
         from prompt_toolkit import print_formatted_text
@@ -150,14 +165,14 @@ class SearchRepl:
             f" | ltr: <b>{escape(ltr)}</b>"
         )
 
-    def _prompt_message(self):
-        return [
+    def _prompt_message(self) -> FormattedText:
+        return FormattedText([
             ("class:profile", f"[{self.profile_name}]"),
             ("class:prompt", " search> "),
-        ]
+        ])
 
     def run(self) -> None:
-        self._build_engine()
+        self._load_resources()
         self._print("")
 
         session: PromptSession = PromptSession(
@@ -192,10 +207,29 @@ class SearchRepl:
             self._do_search(text)
 
     def _do_search(self, query: str) -> None:
-        use_ltr = self.ltr_available and self.profile.active_ltr_model != ""
+        assert self.inverted_index is not None, "Index not loaded"
+        profile = self.profile
+
+        if profile.search_mode == "embedding" and self.embedder is None:
+            self._print(
+                "<ansired>Embedding search not available: no embeddings loaded. "
+                "Switch to boolean mode with :set search_mode boolean</ansired>"
+            )
+            return
+
         try:
             start = time.perf_counter()
-            results = self.engine.search(query, use_ranking_model=use_ltr)
+            results: list[SearchResult] = search(
+                query,
+                self.inverted_index,
+                search_mode=profile.search_mode,
+                num_results=profile.num_results,
+                embedder=self.embedder,
+                pre_ranking_results=profile.embed_results,
+                ltr_model=self.ltr_model,
+                ltr_device=self.ltr_device,
+                feature_extractor=self.feature_extractor if self.ltr_model else None,
+            )
             elapsed = time.perf_counter() - start
         except Exception as e:
             self._print(f"<ansired>Error: {escape(str(e))}</ansired>")
@@ -213,8 +247,7 @@ class SearchRepl:
         self._print("")
         for i, r in enumerate(results, 1):
             self._print(
-                f"  <ansigreen>[{i}]</ansigreen> "
-                f"<b>{escape(r.doc_id)}</b>"
+                f"  <ansigreen>[{i}]</ansigreen> <b>{escape(r.doc_id)}</b>"
             )
             self._print(f"      Title:   {escape(r.title)}")
             self._print(f"      URL:     <ansiblue>{escape(r.url)}</ansiblue>")
@@ -244,6 +277,8 @@ class SearchRepl:
 
     def _show_settings(self) -> None:
         p = self.profile
+        ltr_status = escape(p.active_ltr_model) if p.active_ltr_model else "off"
+        ltr_loaded = " (loaded)" if self.ltr_model is not None else " (not loaded)"
         self._print("<b>Current settings:</b>")
         self._print(f"  Profile:        <ansigreen>{escape(self.profile_name)}</ansigreen>")
         self._print(f"  Index:          {escape(p.index_name)}")
@@ -251,9 +286,11 @@ class SearchRepl:
         self._print(f"  search_mode:    {p.search_mode}")
         self._print(f"  embed_dim:      {p.embed_dim}")
         self._print(f"  embed_results:  {p.embed_results}")
-        self._print(f"  active LTR:     {escape(p.active_ltr_model) or 'off'}")
+        self._print(f"  active LTR:     {ltr_status}{ltr_loaded if p.active_ltr_model else ''}")
         if p.ltr_models:
             self._print(f"  LTR models:     {', '.join(escape(m) for m in p.ltr_models)}")
+        emb_state = "loaded" if self.embedder is not None else "not loaded"
+        self._print(f"  Embeddings:     {emb_state}")
 
     def _handle_set(self, args: list[str]) -> None:
         if len(args) < 2:
@@ -272,17 +309,16 @@ class SearchRepl:
                 self._print("<ansired>num_results must be a positive integer</ansired>")
                 return
             profile.num_results = n
-            self.engine.num_results = n
             self._print(f"num_results set to <ansigreen>{n}</ansigreen>")
 
         elif key == "search_mode":
             if value not in ("boolean", "embedding"):
                 self._print("<ansired>search_mode must be 'boolean' or 'embedding'</ansired>")
                 return
-            if value == "embedding" and not has_embeddings(profile):
+            if value == "embedding" and self.embedder is None:
                 self._print(
                     "<ansired>Cannot switch to embedding mode: "
-                    "no embeddings.bin found in index</ansired>"
+                    "no embeddings loaded for this index</ansired>"
                 )
                 return
             profile.search_mode = value
@@ -291,16 +327,18 @@ class SearchRepl:
         elif key == "ltr_model":
             if value == "off":
                 profile.active_ltr_model = ""
-                self.ltr_available = False
+                self.ltr_model = None
+                self.ltr_device = None
                 self._print("LTR model <ansigreen>disabled</ansigreen>")
             elif value in profile.ltr_models:
                 model_path = get_model_path(value)
                 if not model_path.exists():
                     self._print(f"<ansired>Model file not found: {escape(value)}</ansired>")
                     return
+                self.ltr_model, self.ltr_device = load_ltr_model(
+                    model_path, DocumentFeatures
+                )
                 profile.active_ltr_model = value
-                self.engine.load_ranking_model(model_path)
-                self.ltr_available = True
                 self._print(f"LTR model set to <ansigreen>{escape(value)}</ansigreen>")
             else:
                 available = ", ".join(escape(m) for m in profile.ltr_models) or "none"
@@ -320,7 +358,10 @@ class SearchRepl:
                 return
             profile.embed_dim = n
             self._print(f"embed_dim set to <ansigreen>{n}</ansigreen>")
-            self._print("<ansiyellow>Restart required for embed_dim change to take effect</ansiyellow>")
+            self._print(
+                "<ansiyellow>Embeddings will be reloaded with the new dimension "
+                "next time this profile is opened</ansiyellow>"
+            )
 
         elif key == "embed_results":
             try:
@@ -331,7 +372,6 @@ class SearchRepl:
                 self._print("<ansired>embed_results must be a positive integer</ansired>")
                 return
             profile.embed_results = n
-            self.engine.pre_ranking_results = n
             self._print(f"embed_results set to <ansigreen>{n}</ansigreen>")
 
         else:
