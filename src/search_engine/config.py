@@ -20,11 +20,17 @@ class IndexLinkMode(StrEnum):
     COPY = "copy"
 
 
+class SearchMode(StrEnum):
+    BOOLEAN = "boolean"
+    EMBEDDING = "embedding"
+    HYBRID = "hybrid"
+
+
 @dataclass
 class Profile:
     index_name: str
     num_results: int = 10
-    search_mode: str = "boolean"
+    search_mode: SearchMode = SearchMode.BOOLEAN
     embed_dim: int = 64
     embed_results: int = 100
     active_ltr_model: str = ""
@@ -50,7 +56,7 @@ class Profile:
         return cls(
             index_name=data["index_name"],
             num_results=data.get("num_results", 10),
-            search_mode=data.get("search_mode", "boolean"),
+            search_mode=SearchMode(data.get("search_mode", "boolean")),
             embed_dim=data.get("embed_dim", 64),
             embed_results=data.get("embed_results", 100),
             active_ltr_model=data.get("active_ltr_model", ""),
@@ -95,7 +101,7 @@ def save_config(config: Config) -> None:
         lines.append(f"[profiles.{name}]")
         lines.append(f'index_name = "{profile.index_name}"')
         lines.append(f"num_results = {profile.num_results}")
-        lines.append(f'search_mode = "{profile.search_mode}"')
+        lines.append(f'search_mode = "{profile.search_mode.value}"')
         lines.append(f"embed_dim = {profile.embed_dim}")
         lines.append(f"embed_results = {profile.embed_results}")
         lines.append(f'active_ltr_model = "{profile.active_ltr_model}"')

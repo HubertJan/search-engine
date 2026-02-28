@@ -14,6 +14,7 @@ from search_engine.config import (
     HISTORY_FILE,
     Config,
     Profile,
+    SearchMode,
     copy_model,
     get_index_path,
     get_model_path,
@@ -34,7 +35,7 @@ from search_engine_core import InvertedIndex
 HELP_TEXT = """\
 <b>Available commands:</b>
   <ansicyan>:set num_results &lt;n&gt;</ansicyan>         Number of results to display
-  <ansicyan>:set search_mode &lt;mode&gt;</ansicyan>      Search mode: boolean | embedding
+  <ansicyan>:set search_mode &lt;mode&gt;</ansicyan>      Search mode: boolean | embedding | hybrid
   <ansicyan>:set ltr_model &lt;name|off&gt;</ansicyan>    Active LTR model (or 'off' to disable)
   <ansicyan>:set embed_dim &lt;n&gt;</ansicyan>           Embedding dimension (profile saved; reload to apply)
   <ansicyan>:set embed_results &lt;n&gt;</ansicyan>       Pre-ranking result count
@@ -210,12 +211,25 @@ class SearchRepl:
         assert self.inverted_index is not None, "Index not loaded"
         profile = self.profile
 
-        if profile.search_mode == "embedding" and self.embedder is None:
+        if profile.search_mode == SearchMode.EMBEDDING and self.embedder is None:
             self._print(
                 "<ansired>Embedding search not available: no embeddings loaded. "
                 "Switch to boolean mode with :set search_mode boolean</ansired>"
             )
             return
+
+        if profile.search_mode == SearchMode.HYBRID and (
+            self.embedder is None or self.ltr_model is None
+        ):
+            missing = []
+            if self.embedder is None:
+                missing.append("embeddings")
+            if self.ltr_model is None:
+                missing.append("LTR model")
+            self._print(
+                f"<ansiyellow>Hybrid mode: {' and '.join(missing)} not loaded, "
+                f"falling back to boolean search</ansiyellow>"
+            )
 
         try:
             start = time.perf_counter()
@@ -312,16 +326,18 @@ class SearchRepl:
             self._print(f"num_results set to <ansigreen>{n}</ansigreen>")
 
         elif key == "search_mode":
-            if value not in ("boolean", "embedding"):
-                self._print("<ansired>search_mode must be 'boolean' or 'embedding'</ansired>")
+            try:
+                mode = SearchMode(value)
+            except ValueError:
+                self._print("<ansired>search_mode must be 'boolean', 'embedding', or 'hybrid'</ansired>")
                 return
-            if value == "embedding" and self.embedder is None:
+            if mode == SearchMode.EMBEDDING and self.embedder is None:
                 self._print(
                     "<ansired>Cannot switch to embedding mode: "
                     "no embeddings loaded for this index</ansired>"
                 )
                 return
-            profile.search_mode = value
+            profile.search_mode = mode
             self._print(f"search_mode set to <ansigreen>{value}</ansigreen>")
 
         elif key == "ltr_model":

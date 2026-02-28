@@ -14,6 +14,7 @@ from search_engine.config import (
     Config,
     IndexLinkMode,
     Profile,
+    SearchMode,
     compute_index_hash,
     copy_index,
     copy_model,
@@ -232,12 +233,12 @@ def _ask_defaults(profile: Profile) -> Profile:
         profile.num_results = int(val)
 
     mode = prompt(
-        HTML(f"  <b>search_mode</b> (boolean/embedding) [{profile.search_mode}]: "),
+        HTML(f"  <b>search_mode</b> (boolean/embedding/hybrid) [{profile.search_mode}]: "),
     ).strip()
-    if mode in ("boolean", "embedding"):
-        profile.search_mode = mode
+    if mode in ("boolean", "embedding", "hybrid"):
+        profile.search_mode = SearchMode(mode)
 
-    if profile.search_mode == "embedding" and not has_embeddings(profile):
+    if profile.search_mode in (SearchMode.EMBEDDING, SearchMode.HYBRID) and not has_embeddings(profile):
         _print(
             "<ansiyellow>No embeddings.bin found in index. "
             "You need to provide an embeddings file.</ansiyellow>"

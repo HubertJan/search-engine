@@ -5,18 +5,46 @@ from pathlib import Path
 
 import torch
 
+from search_engine.config import SearchMode
 from search_engine.embedder import Embedder, EmbeddingModel
 from search_engine.ltr import DocumentFeatures, FeatureExtractor, LTRModel
-from search_engine.query_parser import collect_search_terms, parse_query
+from search_engine.query_parser import (
+    Node,
+    NotNode,
+    TextNode,
+    collect_search_terms,
+    parse_query,
+)
 from search_engine.search import search as _boolean_search
 from search_engine_core import (
-    InvertedIndex,
     IndexBuildResult,
+    InvertedIndex,
     Snippeter,
     build_tiered_index,
 )
 
 BOOLEAN_EXPR = ["AND", "OR", "NOT", '"', "&", "(", ")"]
+
+
+def _query_has_negation_or_exact(text_query: str) -> bool:
+    """Return ``True`` when *text_query* contains exact-match or NOT operators."""
+    if '"' in text_query:
+        return True
+    tokens = text_query.split()
+    return any(t in ("NOT", "-") or t.startswith("-") for t in tokens)
+
+
+def _extract_text_terms(node: Node) -> list[str]:
+    """Walk the AST and collect text from every ``TextNode``, skipping ``NotNode`` subtrees."""
+    if isinstance(node, NotNode):
+        return []
+    if isinstance(node, TextNode):
+        return [node.text]
+    terms: list[str] = []
+    for value in node.__dict__.values():
+        if isinstance(value, Node):
+            terms.extend(_extract_text_terms(value))
+    return terms
 
 
 @dataclass
@@ -88,7 +116,7 @@ def search(
     text_query: str,
     inverted_index: InvertedIndex,
     *,
-    search_mode: str = "boolean",
+    search_mode: SearchMode = SearchMode.BOOLEAN,
     num_results: int = 10,
     embedder: Embedder | None = None,
     pre_ranking_results: int = 100,
@@ -106,7 +134,11 @@ def search(
         A loaded InvertedIndex instance.
     search_mode:
         ``"boolean"`` uses the inverted index directly; ``"embedding"`` uses
-        nearest-neighbour search over pre-built embeddings.
+        nearest-neighbour search over pre-built embeddings; ``"hybrid"``
+        combines boolean and embedding retrieval and re-ranks with an LTR
+        model.  Hybrid silently falls back to boolean when the LTR model or
+        embedder is unavailable, or when the query contains exact-match /
+        NOT operators.
     num_results:
         Final number of results to return.
     embedder:
@@ -122,32 +154,61 @@ def search(
     feature_extractor:
         Required when ``ltr_model`` is provided.
     """
-    if search_mode not in ("boolean", "embedding"):
-        raise ValueError(f"Unknown search_mode: {search_mode!r}")
-    if search_mode == "embedding" and embedder is None:
+    if search_mode == SearchMode.EMBEDDING and embedder is None:
         raise ValueError("search_mode='embedding' requires an Embedder")
     if ltr_model is not None and feature_extractor is None:
         raise ValueError("ltr_model requires a FeatureExtractor")
 
+    if search_mode == SearchMode.HYBRID:
+        can_hybrid = (
+            ltr_model is not None
+            and embedder is not None
+            and not _query_has_negation_or_exact(text_query)
+        )
+        if not can_hybrid:
+            search_mode = SearchMode.BOOLEAN
+
     parsed_query = parse_query(text_query)
     snippeter = Snippeter(collect_search_terms(parsed_query))
-    num_candidates = pre_ranking_results if ltr_model is not None else num_results
+    if ltr_model is not None:
+        num_candidates = max(1000, pre_ranking_results, num_results)
+    else:
+        num_candidates = num_results
 
-    if search_mode == "boolean":
+    if search_mode == SearchMode.HYBRID:
+        boolean_doc_set = _boolean_search(
+            inverted_index,
+            parsed_query,
+            min_results=num_candidates,
+        )
+        boolean_idxs = list(boolean_doc_set.documents.keys())
+
+        embed_query = " ".join(_extract_text_terms(parsed_query))
+        embedding_idxs = embedder.search(embed_query, num_candidates)
+
+        seen: set[int] = set()
+        doc_idxs: list[int] = []
+        for idx in boolean_idxs + embedding_idxs:
+            if idx not in seen:
+                seen.add(idx)
+                doc_idxs.append(idx)
+    elif search_mode == SearchMode.BOOLEAN:
         document_set = _boolean_search(
             inverted_index,
             parsed_query,
             min_results=num_candidates,
         )
-        doc_idxs: list[int] = list(document_set.documents.keys())
+        doc_idxs = list(document_set.documents.keys())
     else:
         doc_idxs = embedder.search(text_query, num_candidates)
 
     if ltr_model is not None:
         docs = [inverted_index.get_document(idx) for idx in doc_idxs]
-        features = feature_extractor.get_feature_tensor(
-            query=text_query, docs=docs
-        ).unsqueeze(0).to(ltr_device)
+        features = (
+            feature_extractor.get_feature_tensor(query=text_query, docs=docs)
+            .unsqueeze(0)
+            .to(ltr_device)
+        )
         with torch.no_grad():
             scores = ltr_model(features).squeeze(0).squeeze(-1)
             ranked = torch.argsort(scores, descending=True)
